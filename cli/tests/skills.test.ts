@@ -260,6 +260,32 @@ test('references must exist inside the skill folder and use portable relative pa
     findings[1].message,
     '"Reference.md" differs in letter case from "reference.md"; most systems match paths exactly',
   );
+  assert.deepEqual(
+    findings.map((f) => f.fix),
+    [undefined, undefined, undefined, 'use "scripts/run.py"', undefined],
+  );
+});
+
+test('a backslash reference gets a fix only when the forward-slash path exists inside the skill folder', () => {
+  const long = `${'d'.repeat(60)}\\file.md`;
+  const root = tree({
+    '.claude/skills/refs/SKILL.md': skill(
+      'refs',
+      '',
+      ['[ok](docs\\guide.md)', '[gone](docs\\gone.md)', '[up](..\\shared.md)', `[long](${long})`, ''].join('\n'),
+    ),
+    '.claude/skills/refs/docs/guide.md': '',
+    [`.claude/skills/refs/${long.replace('\\', '/')}`]: '',
+    '.claude/skills/shared.md': '',
+  });
+  assert.deepEqual(
+    checkSkills(discover(root)).map((f) => `${f.line} ${f.id}${f.fix ? ` | fix: ${f.fix}` : ''}`),
+    ['5 skill/reference-path | fix: use "docs/guide.md"', '6 skill/reference-path', '7 skill/reference-path', '8 skill/reference-path'],
+  );
+  assert.deepEqual(
+    checkSkills(discover(join(root, '.claude/skills/refs/SKILL.md'))).map((f) => f.fix),
+    [undefined, undefined, undefined, undefined],
+  );
 });
 
 test('does not judge references it cannot verify safely', () => {
@@ -280,6 +306,7 @@ test('does not judge references it cannot verify safely', () => {
 test('a mis-cased SKILL.md is flagged only when its folder was scanned and has no exact SKILL.md', () => {
   const files = { '.claude/skills/x/skill.md': skill('x') };
   assert.deepEqual(check(files), ['.claude/skills/x/skill.md error skill/file-name']);
+  assert.equal(checkSkills(discover(tree(files)))[0].fix, 'rename it to SKILL.md');
   assert.deepEqual(check(files, '.claude/skills/x/skill.md'), []);
 
   const root = tree({ '.claude/skills/x/SKILL.md': skill('x') });

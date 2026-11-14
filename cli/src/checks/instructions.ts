@@ -79,6 +79,8 @@ function checkFileName(path: string, discovery: Discovery, report: Report): void
       : name === 'AGENT.md'
         ? 'Tools look for AGENTS.md, so AGENT.md is not read'
         : `Named ${quote(name)}; tools look for exactly ${expected}, so case-sensitive systems do not load it`,
+    undefined,
+    name === 'AGENTS.local.md' ? undefined : `rename it to ${expected}`,
   );
 }
 

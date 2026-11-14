@@ -48,7 +48,7 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
   const claudeCode = claudeCodeLocations.has(skill.location);
 
   if (skill.nearMiss && folderScanned) {
-    report('error', 'skill/file-name', `Named ${quote(basename(skill.path))}; tools look for exactly SKILL.md, so case-sensitive systems miss it`);
+    report('error', 'skill/file-name', `Named ${quote(basename(skill.path))}; tools look for exactly SKILL.md, so case-sensitive systems miss it`, undefined, 'rename it to SKILL.md');
   }
 
   const text = readFileSync(skill.path, 'utf8');
@@ -187,7 +187,12 @@ function checkReferences(text: string, bodyLine: number, folder: string, discove
       continue;
     }
     if (target.includes('\\')) {
-      report('warning', id, `${quote(target)} uses backslashes; use forward slashes so it works on every system`, line);
+      const converted = target.replace(/\\/g, '/');
+      const convertedPath = resolve(folder, converted);
+      const convertedInside = relative(folder, convertedPath);
+      const leaves = convertedInside === '..' || convertedInside.startsWith(`..${sep}`);
+      const known = converted.length <= 60 && !leaves && pathStatus(discovery, convertedPath) === 'found';
+      report('warning', id, `${quote(target)} uses backslashes; use forward slashes so it works on every system`, line, known ? `use ${quote(converted)}` : undefined);
       continue;
     }
 

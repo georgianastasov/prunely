@@ -71,6 +71,12 @@ test('flags misnamed instruction files only when the correct name is absent', ()
     'docs/Agents.md warning instructions/file-name',
     'notes/AGENT.md warning instructions/file-name',
   ]);
+  assert.deepEqual(messages(files), [
+    'AGENTS.local.md: Neither Claude Code nor Codex reads AGENTS.local.md',
+    'claude.md: Named "claude.md"; tools look for exactly CLAUDE.md, so case-sensitive systems do not load it | fix: rename it to CLAUDE.md',
+    'docs/Agents.md: Named "Agents.md"; tools look for exactly AGENTS.md, so case-sensitive systems do not load it | fix: rename it to AGENTS.md',
+    'notes/AGENT.md: Tools look for AGENTS.md, so AGENT.md is not read | fix: rename it to AGENTS.md',
+  ]);
   assert.deepEqual(check(files, 'claude.md'), []);
   assert.deepEqual(check(files, 'AGENTS.local.md'), []);
 
@@ -201,7 +207,7 @@ test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folde
     [
       'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file | fix: add @AGENTS.md to "CLAUDE.md"',
       'docs/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file',
-      'docs/claude.md: Named "claude.md"; tools look for exactly CLAUDE.md, so case-sensitive systems do not load it',
+      'docs/claude.md: Named "claude.md"; tools look for exactly CLAUDE.md, so case-sensitive systems do not load it | fix: rename it to CLAUDE.md',
       'lib/AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file | fix: add @AGENTS.md to "CLAUDE.md"',
       'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file | fix: to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
       'pkg/deep/AGENTS.md: By default, Claude Code reads "../../CLAUDE.md" instead of this file | fix: to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
