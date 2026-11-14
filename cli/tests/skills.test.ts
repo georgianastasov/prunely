@@ -262,7 +262,7 @@ test('references must exist inside the skill folder and use portable relative pa
   );
   assert.deepEqual(
     findings.map((f) => f.fix),
-    [undefined, undefined, undefined, 'use "scripts/run.py"', undefined],
+    [undefined, 'use "reference.md"', undefined, 'use "scripts/run.py"', undefined],
   );
 });
 

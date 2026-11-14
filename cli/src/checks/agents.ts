@@ -151,7 +151,7 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
     const field = fields.get(key);
     const value = field?.value;
     if (field && !(typeof value === 'string' || (Array.isArray(value) && value.every((item) => typeof item === 'string')))) {
-      report('warning', 'agent/field-value', `${key} must be a comma-separated string or a list of tool names`, field.line);
+      report('warning', 'agent/field-value', `${key}${shown(value)} is not a comma-separated string or a list of tool names`, field.line);
     }
   }
 
@@ -160,12 +160,11 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
     if (!field || (plugin && pluginIgnoredFields.has(key))) continue;
     const { value } = field;
     if (typeof value === 'string' && allowed.includes(value)) continue;
-    const shown = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? ` ${quote(String(value))}` : '';
     const suggestion = typeof value === 'string' ? closest(value, allowed) : undefined;
     report(
       'warning',
       'agent/field-value',
-      `${key}${shown} is not a documented value`,
+      `${key}${shown(value)} is not a documented value`,
       field.line,
       suggestion ? `did you mean ${quote(suggestion)}?` : `use one of ${allowed.join(', ')}`,
     );
@@ -174,7 +173,7 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
   const window = fields.get('autoCompactWindow');
   const size = window?.value;
   if (window && !(typeof size === 'number' && Number.isInteger(size) && size >= 100_000 && size <= 1_000_000)) {
-    report('warning', 'agent/field-value', 'autoCompactWindow must be a whole number from 100000 to 1000000; Claude Code ignores other values', window.line);
+    report('warning', 'agent/field-value', `autoCompactWindow${shown(size)} is not a whole number from 100000 to 1000000, so Claude Code ignores it`, window.line);
   }
 
   const disallowed = fields.get('disallowedTools');
@@ -182,8 +181,18 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
   const entries: unknown[] = typeof value === 'string' ? value.split(',') : Array.isArray(value) ? value : [];
   const specifier = entries.find((entry): entry is string => typeof entry === 'string' && entry.includes('('));
   if (disallowed && specifier) {
-    report('warning', 'agent/disallowed-tools', `${quote(specifier.trim())} removes the whole tool, not only matching commands; block commands with a permissions.deny rule instead`, disallowed.line);
+    report(
+      'warning',
+      'agent/disallowed-tools',
+      `${quote(specifier.trim())} removes the whole tool, not only matching commands`,
+      disallowed.line,
+      'to block only matching commands, use a permissions.deny rule instead',
+    );
   }
+}
+
+function shown(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? ` ${quote(String(value))}` : '';
 }
 
 function duplicateNames(named: NamedAgent[]): Finding[] {

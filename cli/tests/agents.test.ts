@@ -132,6 +132,22 @@ test('field typos and undocumented values name the value and suggest a fix only 
   ]);
 });
 
+test('tool and window values are shown when they are scalars, and disallowedTools specifiers point to permission rules', () => {
+  const root = tree({
+    '.claude/agents/limits.md': agent('limits', 'tools: 5\ndisallowedTools: Read, Bash(git push *)\nautoCompactWindow: 200k\n'),
+    '.claude/agents/map.md': agent('map', 'tools:\n  Read: true\n'),
+  });
+  const lines = checkAgents(discover(root))
+    .map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line} ${f.message}${f.fix ? ` | fix: ${f.fix}` : ''}`)
+    .sort();
+  assert.deepEqual(lines, [
+    '.claude/agents/limits.md:4 tools "5" is not a comma-separated string or a list of tool names',
+    '.claude/agents/limits.md:5 "Bash(git push *)" removes the whole tool, not only matching commands | fix: to block only matching commands, use a permissions.deny rule instead',
+    '.claude/agents/limits.md:6 autoCompactWindow "200k" is not a whole number from 100000 to 1000000, so Claude Code ignores it',
+    '.claude/agents/map.md:4 tools is not a comma-separated string or a list of tool names',
+  ]);
+});
+
 test('plugin agents, including dual-manifest plugins, report fields Claude Code ignores there once', () => {
   assert.deepEqual(
     check({

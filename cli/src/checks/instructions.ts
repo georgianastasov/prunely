@@ -106,13 +106,19 @@ function checkImports(path: string, imports: Import[], discovery: Discovery, rep
   for (const item of imports) {
     if (!item.pathLike) continue;
     if (item.quoted) {
-      report(path, 'warning', id, `Quoted import ${quote(item.path)} is not imported; remove the quotes and escape spaces with a backslash`, item.line);
+      const fix = /[^\S ]/.test(item.path) || item.path.length > 60 ? 'remove the quotes and escape spaces with a backslash' : `use ${importToken(item.path)}`;
+      report(path, 'warning', id, `Quoted import ${quote(item.path)} is not imported`, item.line, fix);
       continue;
     }
     const target = localPath(dir, item.path);
     if (!target || usuallyMissing(item.path) || pathStatus(discovery, target) !== 'missing') continue;
-    report(path, 'warning', id, missing(`Import ${quote(item.path)}`, target, dir, discovery, ', so nothing is imported'), item.line);
+    const { message, exact } = missing(`Import ${quote(item.path)}`, target, dir, discovery, ', so nothing is imported');
+    report(path, 'warning', id, message, item.line, exact && !/[^\S ]/.test(exact) ? `use ${importToken(exact)}` : undefined);
   }
+}
+
+function importToken(path: string): string {
+  return `@${path.replace(/ /g, '\\ ')}`;
 }
 
 function checkLinks(path: string, links: Link[], discovery: Discovery, fallbackRoot: string | undefined, report: Report): void {
@@ -123,7 +129,8 @@ function checkLinks(path: string, links: Link[], discovery: Discovery, fallbackR
     if (!fromFile || usuallyMissing(target) || pathStatus(discovery, fromFile) !== 'missing') continue;
     const fileRelative = /^\.\.?\//.test(target);
     if (!fileRelative && (!project || pathStatus(discovery, resolve(project, target)) !== 'missing')) continue;
-    report(path, 'warning', 'instructions/missing-file', missing(quote(target), fromFile, dir, discovery, ''), line);
+    const { message, exact } = missing(quote(target), fromFile, dir, discovery, '');
+    report(path, 'warning', 'instructions/missing-file', message, line, exact && /^[^\s()<>]{1,60}$/.test(exact) ? `use ${quote(exact)}` : undefined);
   }
 }
 
@@ -231,11 +238,11 @@ function usuallyMissing(target: string): boolean {
   return segments.some((segment) => usuallyAbsent.has(segment)) || /^\.env(\.|$)/.test(segments[segments.length - 1]);
 }
 
-function missing(subject: string, target: string, dir: string, discovery: Discovery, consequence: string): string {
+function missing(subject: string, target: string, dir: string, discovery: Discovery, consequence: string): { message: string; exact?: string } {
   const variant = caseVariant(discovery, target);
-  return variant
-    ? `${subject} differs in letter case from ${quote(posix(relative(dir, variant)))}; most systems match paths exactly`
-    : `${subject} does not exist${consequence}`;
+  if (!variant) return { message: `${subject} does not exist${consequence}` };
+  const exact = posix(relative(dir, variant));
+  return { message: `${subject} differs in letter case from ${quote(exact)}; most systems match paths exactly`, exact };
 }
 
 function claudeScope(path: string): string {

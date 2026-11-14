@@ -206,13 +206,15 @@ function checkReferences(text: string, bodyLine: number, folder: string, discove
     if (pathStatus(discovery, resolved) !== 'missing') continue;
 
     const variant = caseVariant(discovery, resolved);
+    const exact = variant && relative(folder, variant).split(sep).join('/');
     report(
       'warning',
       'skill/missing-file',
-      variant
-        ? `${quote(target)} differs in letter case from ${quote(relative(folder, variant).split(sep).join('/'))}; most systems match paths exactly`
+      exact
+        ? `${quote(target)} differs in letter case from ${quote(exact)}; most systems match paths exactly`
         : `${quote(target)} does not exist in the skill folder`,
       line,
+      exact && !exact.startsWith('..') && /^[^\s()<>]{1,60}$/.test(exact) ? `use ${quote(exact)}` : undefined,
     );
   }
 }

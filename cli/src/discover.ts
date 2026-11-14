@@ -48,7 +48,8 @@ export function pathStatus(discovery: Discovery, path: string): 'found' | 'missi
 
 export function caseVariant(discovery: Discovery, path: string): string | undefined {
   const lower = path.toLowerCase();
-  return [...discovery.paths].find((entry) => entry.toLowerCase() === lower);
+  const matches = [...discovery.paths].filter((entry) => entry.toLowerCase() === lower);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 function walk(dir: string, plugins: Map<string, PluginKind>, discovery: Discovery): void {

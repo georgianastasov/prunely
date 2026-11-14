@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { symlinkSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { test } from 'node:test';
-import { discover, type Discovery } from '../src/discover.js';
+import { caseVariant, discover, type Discovery } from '../src/discover.js';
 import { tree } from './tree.js';
 
 function rel(root: string, path: string): string {
@@ -202,4 +202,12 @@ test('orders results by name, segment by segment, by character code', () => {
 
 test('throws for a path that does not exist', () => {
   assert.throws(() => discover(join(tree({}), 'missing')), /^Error: path not found: /);
+});
+
+test('a case variant is named only when exactly one exists, so a fix is never a guess', () => {
+  const at = (name: string) => join('/work', name);
+  const discovery = (...names: string[]): Discovery => ({ root: at(''), files: [], paths: new Set(names.map(at)), skipped: [], symlinks: [] });
+  assert.equal(caseVariant(discovery('Guide.md'), at('guide.md')), at('Guide.md'));
+  assert.equal(caseVariant(discovery('Guide.md', 'GUIDE.md'), at('guide.md')), undefined);
+  assert.equal(caseVariant(discovery('other.md'), at('guide.md')), undefined);
 });

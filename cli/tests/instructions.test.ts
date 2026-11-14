@@ -132,8 +132,26 @@ test('flags quoted and unresolved imports, and skips imports it cannot verify', 
     }),
     [
       'CLAUDE.md:2: Import "docs/rules.md" does not exist, so nothing is imported',
-      'CLAUDE.md:3: Quoted import "docs/style guide.md" is not imported; remove the quotes and escape spaces with a backslash',
-      'CLAUDE.md:5: Import "docs/Setup.md" differs in letter case from "docs/setup.md"; most systems match paths exactly',
+      'CLAUDE.md:3: Quoted import "docs/style guide.md" is not imported | fix: use @docs/style\\ guide.md',
+      'CLAUDE.md:5: Import "docs/Setup.md" differs in letter case from "docs/setup.md"; most systems match paths exactly | fix: use @docs/setup.md',
+    ],
+  );
+});
+
+test('case-mismatched links and imports suggest the exact path only when it can be written as is', () => {
+  const long = 'x'.repeat(70);
+  assert.deepEqual(
+    messages({
+      '.git/': '',
+      'CLAUDE.md': ['[guide](Docs/Guide.md)', '[spaced](<Design docs/API.md>)', `@"${long}.md"`, '@design\\ docs/API.md', ''].join('\n'),
+      'docs/guide.md': '',
+      'Design Docs/api.md': '',
+    }),
+    [
+      'CLAUDE.md:1: "Docs/Guide.md" differs in letter case from "docs/guide.md"; most systems match paths exactly | fix: use "docs/guide.md"',
+      'CLAUDE.md:2: "Design docs/API.md" differs in letter case from "Design Docs/api.md"; most systems match paths exactly',
+      `CLAUDE.md:3: Quoted import "${long.slice(0, 57)}..." is not imported | fix: remove the quotes and escape spaces with a backslash`,
+      'CLAUDE.md:4: Import "design docs/API.md" differs in letter case from "Design Docs/api.md"; most systems match paths exactly | fix: use @Design\\ Docs/api.md',
     ],
   );
 });
