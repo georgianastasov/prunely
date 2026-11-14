@@ -1,0 +1,8 @@
+{
+  "name": "prunely",
+  "version": "0.1.0",
+  "description": "Audits AI coding-agent skills, subagent definitions, and instruction files (CLAUDE.md, AGENTS.md), and proposes minimal edits that change nothing until you approve them.",
+  "author": {
+    "name": "Georgi Anastasov"
+  }
+}
