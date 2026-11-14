@@ -59,7 +59,7 @@ function scan(target: string): number {
   let findings: Finding[];
   try {
     discovery = discover(target);
-    findings = [...checkSkills(discovery), ...checkAgents(discovery), ...checkInstructions(discovery)];
+    findings = [...checkSkills(discovery), ...checkAgents(discovery), ...checkInstructions(discovery, process.cwd())];
   } catch (error) {
     return fail(error instanceof Error ? error.message : String(error));
   }

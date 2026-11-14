@@ -57,6 +57,13 @@ test('scan defaults to the current directory and reports skipped directories', (
   assert.equal(result.stderr, '');
 });
 
+test('scan run inside a project without .git still checks project-relative links', () => {
+  const root = tree({ 'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n', 'docs/guide.md': '' });
+  const result = run(['scan'], root);
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /\nCLAUDE\.md:2 +warning +instructions\/missing-file +"docs\/setup\.md" does not exist\n/);
+});
+
 test('scan accepts a single file', () => {
   const root = tree({ 'pkg/AGENTS.md': '# Rules\n' });
   const result = run(['scan', 'pkg/AGENTS.md'], root);
@@ -69,7 +76,7 @@ const goodSkill = '---\nname: good\ndescription: Checks things. Use when asked t
 test('scan reports skill findings deterministically and exits 1 on errors', () => {
   const root = tree({
     '.claude/skills/good/SKILL.md': goodSkill,
-    '.agents/skills/Bad/SKILL.md': '---\nname: Bad\ndescription: Checks things.\n---\nSee [ref](missing.md).\n',
+    '.agents/skills/bad/SKILL.md': '---\nname: Bad\n---\nSee [ref](missing.md).\n',
     'CLAUDE.md': '# Project\n',
   });
   const result = run(['scan'], root);
@@ -79,10 +86,11 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
     [
       'Prunely — scanned 3 files',
       '',
-      '.agents/skills/Bad/SKILL.md:2  error    skill/name          name "Bad" may use only lowercase letters, digits, and hyphens',
-      '.agents/skills/Bad/SKILL.md:5  warning  skill/missing-file  "missing.md" does not exist in the skill folder',
+      '.agents/skills/bad/SKILL.md:1  error    skill/description   No description; agents use it to decide when to load the skill',
+      '.agents/skills/bad/SKILL.md:2  warning  skill/name          name "Bad" may use only lowercase letters, digits, and hyphens',
+      '.agents/skills/bad/SKILL.md:4  warning  skill/missing-file  "missing.md" does not exist in the skill folder',
       '',
-      '1 error, 1 warning. No files changed.',
+      '1 error, 2 warnings. No files changed.',
       '',
     ].join('\n'),
   );

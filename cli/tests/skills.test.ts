@@ -40,7 +40,7 @@ test('valid skills in every location produce no findings', () => {
   assert.deepEqual(findings, []);
 });
 
-test('broken frontmatter is an error everywhere; missing frontmatter follows the location', () => {
+test('broken or missing frontmatter is an error everywhere', () => {
   assert.deepEqual(
     check({
       '.claude/skills/none/SKILL.md': '# No frontmatter\n',
@@ -55,7 +55,7 @@ test('broken frontmatter is an error everywhere; missing frontmatter follows the
       '.agents/skills/quote/SKILL.md:3 error skill/frontmatter',
       '.claude/skills/late/SKILL.md:2 error skill/frontmatter',
       '.claude/skills/list/SKILL.md:2 error skill/frontmatter',
-      '.claude/skills/none/SKILL.md:1 warning skill/frontmatter',
+      '.claude/skills/none/SKILL.md:1 error skill/frontmatter',
       '.claude/skills/open/SKILL.md:1 error skill/frontmatter',
     ],
   );
@@ -69,7 +69,7 @@ test('an unquoted ": " that lenient tools accept is a warning everywhere, and th
       '.agents/skills/colon/SKILL.md': colon('Colon'),
     }),
     [
-      '.agents/skills/colon/SKILL.md:2 error skill/name',
+      '.agents/skills/colon/SKILL.md:2 warning skill/name',
       '.agents/skills/colon/SKILL.md:3 warning skill/frontmatter',
       '.claude/skills/colon/SKILL.md:3 warning skill/frontmatter',
     ],
@@ -93,7 +93,6 @@ test('plugin skills follow the platforms their manifests target, with one findin
       'dual/skills/b/SKILL.md': extension,
     }),
     [
-      'claude/skills/a/SKILL.md:1 warning skill/name',
       'codex/skills/a/SKILL.md:1 error skill/name',
       'codex/skills/b/SKILL.md:4 warning skill/non-portable-field',
       'dual/skills/a/SKILL.md:1 error skill/name',
@@ -102,7 +101,7 @@ test('plugin skills follow the platforms their manifests target, with one findin
   );
 });
 
-test('name rules are errors under .agents, warnings elsewhere, except names Claude Code refuses', () => {
+test('a missing name fails only portable clients; refused characters fail only Claude Code; format is a warning', () => {
   const noName = `---\ndescription: ${description}\n---\n`;
   assert.deepEqual(
     check({
@@ -115,24 +114,25 @@ test('name rules are errors under .agents, warnings elsewhere, except names Clau
       '.agents/skills/long/SKILL.md': skill('a'.repeat(65)),
       '.agents/skills/café/SKILL.md': skill('café'),
       '.claude/skills/angle/SKILL.md': skill('"a<b"'),
+      '.agents/skills/angle/SKILL.md': skill('"a<b"'),
       '.claude/skills/folder/SKILL.md': skill('other'),
     }),
     [
+      '.agents/skills/angle/SKILL.md:2 warning skill/name',
       '.agents/skills/café/SKILL.md:2 warning skill/name',
-      '.agents/skills/hyphen/SKILL.md:2 error skill/name',
-      '.agents/skills/long/SKILL.md:2 error skill/name',
+      '.agents/skills/hyphen/SKILL.md:2 warning skill/name',
+      '.agents/skills/long/SKILL.md:2 warning skill/name',
       '.agents/skills/missing/SKILL.md:1 error skill/name',
-      '.agents/skills/number/SKILL.md:2 error skill/name',
-      '.agents/skills/upper/SKILL.md:2 error skill/name',
+      '.agents/skills/number/SKILL.md:2 warning skill/name',
+      '.agents/skills/upper/SKILL.md:2 warning skill/name',
       '.claude/skills/angle/SKILL.md:2 error skill/name',
       '.claude/skills/folder/SKILL.md:2 warning skill/name-mismatch',
-      '.claude/skills/missing/SKILL.md:1 warning skill/name',
       '.claude/skills/upper/SKILL.md:2 warning skill/name',
     ],
   );
 });
 
-test('description must be present, a non-empty string, and at most 1024 characters', () => {
+test('a missing or empty description is an error everywhere; an over-long one is a warning', () => {
   assert.deepEqual(
     check({
       '.agents/skills/none/SKILL.md': '---\nname: none\n---\n',
@@ -143,14 +143,14 @@ test('description must be present, a non-empty string, and at most 1024 characte
     }),
     [
       '.agents/skills/empty/SKILL.md:3 error skill/description',
-      '.agents/skills/long/SKILL.md:3 error skill/description',
+      '.agents/skills/long/SKILL.md:3 warning skill/description',
       '.agents/skills/none/SKILL.md:1 error skill/description',
-      '.claude/skills/none/SKILL.md:1 warning skill/description',
+      '.claude/skills/none/SKILL.md:1 error skill/description',
     ],
   );
 });
 
-test('optional spec fields must be well formed', () => {
+test('malformed optional fields are warnings; an allowed-tools list matters only to portable clients', () => {
   assert.deepEqual(
     check({
       '.agents/skills/compat/SKILL.md': skill('compat', `compatibility: ${'x'.repeat(501)}\n`),
@@ -160,11 +160,9 @@ test('optional spec fields must be well formed', () => {
       '.claude/skills/tools/SKILL.md': skill('tools', 'allowed-tools: [Read, Grep]\n'),
     }),
     [
-      '.agents/skills/compat/SKILL.md:4 error skill/field-value',
-      '.agents/skills/meta/SKILL.md:4 error skill/field-value',
-      '.agents/skills/tools/SKILL.md:4 error skill/field-value',
-      '.agents/skills/version/SKILL.md:4 warning skill/field-value',
-      '.claude/skills/tools/SKILL.md:4 warning skill/field-value',
+      '.agents/skills/compat/SKILL.md:4 warning skill/field-value',
+      '.agents/skills/meta/SKILL.md:4 warning skill/field-value',
+      '.agents/skills/tools/SKILL.md:4 warning skill/field-value',
     ],
   );
 });

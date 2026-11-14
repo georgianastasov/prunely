@@ -147,13 +147,33 @@ test('flags links missing from both the file folder and the project root, never 
   );
 });
 
-test('without a project root in the scan, only explicitly relative links are judged', () => {
+test('without .git, the scan root counts as the project root, as for a downloaded ZIP', () => {
   assert.deepEqual(
     messages({
-      'packages/app/CLAUDE.md': '[root guide](docs/guide.md) [gone](./gone.md) [up](../shared.md)\n',
-      'packages/shared.md': '',
+      'docs/guide.md': '',
+      'CLAUDE.md': '[guide](docs/guide.md) [gone](docs/gone.md)\n',
+      'packages/app/CLAUDE.md': '[root guide](docs/guide.md)\n',
+      'AGENTS.md': '# Shared\n',
     }),
-    ['packages/app/CLAUDE.md:1: "./gone.md" does not exist'],
+    [
+      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
+      'CLAUDE.md:1: "docs/gone.md" does not exist',
+    ],
+  );
+});
+
+test('a scan below the working directory judges only explicitly relative links and no AGENTS.md loading', () => {
+  const root = tree({
+    '.git/': '',
+    'docs/guide.md': '',
+    'packages/shared.md': '',
+    'packages/app/CLAUDE.md': '[root guide](docs/guide.md) [gone](./gone.md) [up](../shared.md)\n',
+    'packages/app/AGENTS.md': '# App\n',
+  });
+  const findings = checkInstructions(discover(join(root, 'packages', 'app')), root);
+  assert.deepEqual(
+    findings.map((f) => f.message),
+    ['"./gone.md" does not exist'],
   );
 });
 
@@ -187,8 +207,7 @@ test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folde
   );
 });
 
-test('does not flag an AGENTS.md that is imported, mirrored, has no CLAUDE.md above it, or lies outside a scanned project root', () => {
-  assert.deepEqual(check({ 'CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), []);
+test('does not flag an AGENTS.md that is imported, mirrored, or has no CLAUDE.md in its folder or above', () => {
   assert.deepEqual(
     check({
       '.git/': '',
