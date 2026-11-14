@@ -120,7 +120,7 @@ A project file with no frontmatter, or whose frontmatter sets no documented agen
 
 | ID | Label | Reports |
 |---|---|---|
-| `instructions/file-name` | warning | A case variant such as `claude.md` or `Agents.md`, or `AGENT.md`, when the correctly named file is not beside it. `AGENTS.local.md` always, because neither Claude Code nor Codex reads it |
+| `instructions/file-name` | warning | A case variant such as `claude.md` or `Agents.md`, `AGENT.md`, or `AGENTS.local.md` (which neither Claude Code nor Codex reads), when the correctly named file is not beside it |
 | `instructions/agents-md-unread` | warning | An `AGENTS.md` with a non-empty `CLAUDE.md` or `.claude/CLAUDE.md` in its folder or above, so by default Claude Code reads that instead. Not reported when one of those imports it within four hops, has identical content, or is a symlink |
 | `instructions/codex-size` | warning | The `AGENTS.md` at which the files from the nearest folder with `.git` (or else the scan root) down first pass Codex's default 32 KiB limit. `.claude/AGENTS.md` is not counted |
 | `instructions/file-size` | error | A file over 4 MiB, which Claude Code skips entirely |

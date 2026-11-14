@@ -65,20 +65,20 @@ export function checkInstructions(discovery: Discovery, cwd = process.cwd()): Fi
 }
 
 function checkFileName(path: string, discovery: Discovery, report: Report): void {
-  const id = 'instructions/file-name';
   const name = basename(path);
-  if (name === 'AGENTS.local.md') return report(path, 'warning', id, 'Neither Claude Code nor Codex reads AGENTS.local.md');
-
   const dir = dirname(path);
   const expected = name.toLowerCase() === 'claude.md' ? 'CLAUDE.md' : 'AGENTS.md';
-  if (!discovery.paths.has(dir) || discovery.paths.has(join(dir, expected))) return;
+  const sibling = join(dir, expected);
+  if (!discovery.paths.has(dir) || discovery.paths.has(sibling) || discovery.symlinks.includes(sibling)) return;
   report(
     path,
     'warning',
-    id,
-    name === 'AGENT.md'
-      ? 'Tools look for AGENTS.md, so AGENT.md is not read'
-      : `Named ${quote(name)}; tools look for exactly ${expected}, so case-sensitive systems do not load it`,
+    'instructions/file-name',
+    name === 'AGENTS.local.md'
+      ? 'Neither Claude Code nor Codex reads AGENTS.local.md'
+      : name === 'AGENT.md'
+        ? 'Tools look for AGENTS.md, so AGENT.md is not read'
+        : `Named ${quote(name)}; tools look for exactly ${expected}, so case-sensitive systems do not load it`,
   );
 }
 
@@ -178,11 +178,18 @@ function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, fallbackRoo
     if (connected) continue;
 
     const nearest = suppressors.reduce((a, b) => (claudeScope(b.path).length > claudeScope(a.path).length ? b : a));
+    // Importing into a CLAUDE.md higher up would apply this folder's rules everywhere below that CLAUDE.md.
+    const fix =
+      claudeScope(nearest.path) === scope
+        ? `; import it there with @${posix(relative(dirname(nearest.path), agents.path))}`
+        : caseVariant(discovery, join(dirname(agents.path), 'CLAUDE.md'))
+          ? ''
+          : '; to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md';
     report(
       agents.path,
       'warning',
       'instructions/agents-md-unread',
-      `By default, Claude Code reads ${quote(posix(relative(dirname(agents.path), nearest.path)))} instead of this file; import it there with @${posix(relative(dirname(nearest.path), agents.path))}`,
+      `By default, Claude Code reads ${quote(posix(relative(dirname(agents.path), nearest.path)))} instead of this file${fix}`,
     );
   }
 }

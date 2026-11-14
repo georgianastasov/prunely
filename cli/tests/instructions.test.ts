@@ -62,6 +62,7 @@ test('flags misnamed instruction files only when the correct name is absent', ()
     'notes/AGENT.md': '# Rules\n',
     'compat/AGENT.md': '# Rules\n',
     'compat/AGENTS.md': '# Rules\n',
+    'compat/AGENTS.local.md': '# Mine\n',
     'AGENTS.local.md': '# Mine\n',
   };
   assert.deepEqual(check(files), [
@@ -71,6 +72,13 @@ test('flags misnamed instruction files only when the correct name is absent', ()
     'notes/AGENT.md warning instructions/file-name',
   ]);
   assert.deepEqual(check(files, 'claude.md'), []);
+  assert.deepEqual(check(files, 'AGENTS.local.md'), []);
+
+  const root = tree({ 'pkg/AGENTS.local.md': '# Mine\n' });
+  const discovery = discover(root);
+  // Stands in for a symlinked AGENTS.md, which Windows does not let tests create without privileges.
+  discovery.symlinks.push(join(root, 'pkg', 'AGENTS.md'));
+  assert.deepEqual(checkInstructions(discovery), []);
 });
 
 test('flags empty files; HTML comments make a file empty only for CLAUDE.md', () => {
@@ -184,10 +192,19 @@ test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folde
       'CLAUDE.md': '# Project\n',
       'AGENTS.md': '# Shared\n',
       'pkg/AGENTS.md': '# Package\n',
+      'pkg/deep/AGENTS.md': '# Deep\n',
+      'lib/CLAUDE.md': '# Library\n',
+      'lib/AGENTS.md': '# Library rules\n',
+      'docs/claude.md': '# Docs\n',
+      'docs/AGENTS.md': '# Docs rules\n',
     }),
     [
       'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
-      'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file; import it there with @pkg/AGENTS.md',
+      'docs/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file',
+      'docs/claude.md: Named "claude.md"; tools look for exactly CLAUDE.md, so case-sensitive systems do not load it',
+      'lib/AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
+      'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file; to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
+      'pkg/deep/AGENTS.md: By default, Claude Code reads "../../CLAUDE.md" instead of this file; to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
     ],
   );
   assert.deepEqual(messages({ '.git/': '', '.claude/CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), [
