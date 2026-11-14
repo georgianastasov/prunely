@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict';
+import { join, relative, sep } from 'node:path';
+import { test } from 'node:test';
+import { checkInstructions } from '../src/checks/instructions.js';
+import { discover } from '../src/discover.js';
+import type { Finding } from '../src/finding.js';
+import { tree } from './tree.js';
+
+function run(files: Record<string, string>, target = ''): { root: string; findings: Finding[] } {
+  const root = tree(files);
+  return { root, findings: checkInstructions(discover(join(root, target))) };
+}
+
+function where(root: string, finding: Finding): string {
+  return `${relative(root, finding.path).split(sep).join('/')}${finding.line ? `:${finding.line}` : ''}`;
+}
+
+function check(files: Record<string, string>, target = ''): string[] {
+  const { root, findings } = run(files, target);
+  return findings.map((f) => `${where(root, f)} ${f.label} ${f.id}`).sort();
+}
+
+function messages(files: Record<string, string>): string[] {
+  const { root, findings } = run(files);
+  return findings.map((f) => `${where(root, f)}: ${f.message}`).sort();
+}
+
+test('clean CLAUDE.md and AGENTS.md files produce no findings', () => {
+  const findings = check({
+    'CLAUDE.md': [
+      '@AGENTS.md',
+      '',
+      '# Commands',
+      '- Test: `npm test`',
+      'See [setup](docs/setup.md), [the site](https://example.com), and [commands](#commands).',
+      'Ask @alice, mail team@example.com, install @types/node, decorate with @Component.',
+      '',
+    ].join('\n'),
+    'AGENTS.md': [
+      '# Rules',
+      'Read [the guide](docs/guide.md#intro).',
+      '```',
+      '@missing.md',
+      '[example](missing.md)',
+      '```',
+      'Use `@docs/code.md` or [a placeholder](path/to/file.md).',
+      '',
+    ].join('\n'),
+    'docs/setup.md': '# Setup\n',
+    'docs/guide.md': '# Guide\n',
+    'packages/app/CLAUDE.md': '@AGENTS.md\nSee [the root guide](docs/guide.md).\n',
+    'packages/app/AGENTS.md': '# App rules\n',
+  });
+  assert.deepEqual(findings, []);
+});
+
+test('flags misnamed instruction files only when the correct name is absent', () => {
+  const files = {
+    'claude.md': '# Rules\n',
+    'docs/Agents.md': '# Rules\n',
+    'notes/AGENT.md': '# Rules\n',
+    'compat/AGENT.md': '# Rules\n',
+    'compat/AGENTS.md': '# Rules\n',
+    'AGENTS.local.md': '# Mine\n',
+  };
+  assert.deepEqual(check(files), [
+    'AGENTS.local.md warning instructions/file-name',
+    'claude.md warning instructions/file-name',
+    'docs/Agents.md warning instructions/file-name',
+    'notes/AGENT.md warning instructions/file-name',
+  ]);
+  assert.deepEqual(check(files, 'claude.md'), []);
+});
+
+test('flags empty files; HTML comments make a file empty only for CLAUDE.md', () => {
+  assert.deepEqual(
+    check({
+      'CLAUDE.md': '\n  \n',
+      'docs/CLAUDE.md': '<!-- notes for maintainers -->\n',
+      'docs/AGENTS.md': '<!-- read by Codex -->\n',
+      'pkg/AGENTS.md': '',
+    }),
+    [
+      'CLAUDE.md warning instructions/empty',
+      'docs/CLAUDE.md warning instructions/empty',
+      'pkg/AGENTS.md warning instructions/empty',
+    ],
+  );
+});
+
+test('flags CLAUDE.md over 200 lines, not counting HTML comments, and never AGENTS.md', () => {
+  assert.deepEqual(
+    check({
+      'CLAUDE.md': '- rule\n'.repeat(201),
+      'docs/CLAUDE.md': `<!--\n${'note\n'.repeat(50)}-->\n${'- rule\n'.repeat(200)}`,
+    }),
+    ['CLAUDE.md warning instructions/length'],
+  );
+  assert.deepEqual(check({ 'AGENTS.md': '- rule\n'.repeat(500) }), []);
+});
+
+test('flags quoted and unresolved imports, and skips imports it cannot verify', () => {
+  assert.deepEqual(
+    messages({
+      'CLAUDE.md': [
+        '@AGENTS.md',
+        '@docs/rules.md',
+        '@"docs/style guide.md"',
+        '@Design\\ Docs/api.md',
+        '@docs/Setup.md',
+        '@~/personal.md @/etc/team.md @../outside.md @dist/generated.md',
+        '',
+      ].join('\n'),
+      'AGENTS.md': '# Shared\n',
+      'Design Docs/api.md': '# API\n',
+      'docs/setup.md': '# Setup\n',
+    }),
+    [
+      'CLAUDE.md:2: Import "docs/rules.md" does not exist, so nothing is imported',
+      'CLAUDE.md:3: Quoted import "docs/style guide.md" is not imported; remove the quotes and escape spaces with a backslash',
+      'CLAUDE.md:5: Import "docs/Setup.md" differs in letter case from "docs/setup.md"; most systems match paths exactly',
+    ],
+  );
+});
+
+test('flags links missing from both the file folder and the scan root, never unverifiable ones', () => {
+  assert.deepEqual(
+    check({
+      'CLAUDE.md': [
+        '[missing](docs/missing.md)',
+        '[env](.env) [build output](dist/app.js) [dependency](node_modules/pkg/README.md)',
+        '[outside](../sibling/README.md) [absolute](/docs/x.md) [home](~/x.md) [windows](docs\\x.md)',
+        '[web](https://example.com) [mail](mailto:a@b.co) [anchor](#top) [placeholder](path/to/file.md)',
+        '```',
+        '[fenced](docs/code.md)',
+        '```',
+        '',
+      ].join('\n'),
+      'packages/app/CLAUDE.md': '[root guide](docs/guide.md) [local](notes.md) [gone](gone.md)\n',
+      'packages/app/notes.md': '',
+      'docs/guide.md': '',
+      'node_modules/pkg/README.md': '',
+    }),
+    ['CLAUDE.md:1 warning instructions/missing-file', 'packages/app/CLAUDE.md:1 warning instructions/missing-file'],
+  );
+});
+
+test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folder or above takes over', () => {
+  assert.deepEqual(
+    messages({
+      'CLAUDE.md': '# Project\n',
+      'AGENTS.md': '# Shared\n',
+      'pkg/AGENTS.md': '# Package\n',
+    }),
+    [
+      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
+      'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file; import it there with @pkg/AGENTS.md',
+    ],
+  );
+  assert.deepEqual(messages({ '.claude/CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), [
+    'AGENTS.md: By default, Claude Code reads ".claude/CLAUDE.md" instead of this file; import it there with @../AGENTS.md',
+  ]);
+  assert.deepEqual(
+    check({
+      'CLAUDE.md': '@a.md\n',
+      'a.md': '@b.md\n',
+      'b.md': '@c.md\n',
+      'c.md': '@d.md\n',
+      'd.md': '@AGENTS.md\n',
+      'AGENTS.md': '# Five hops away\n',
+    }),
+    ['AGENTS.md warning instructions/agents-md-unread'],
+  );
+});
+
+test('does not flag an AGENTS.md that is imported, mirrored, or has no CLAUDE.md in its folder or above', () => {
+  assert.deepEqual(
+    check({
+      'chain/CLAUDE.md': '@docs/a.md\n',
+      'chain/docs/a.md': '@b.md\n',
+      'chain/docs/b.md': '@../AGENTS.md\n',
+      'chain/AGENTS.md': '# Chain\n',
+      'mirror/CLAUDE.md': '# Same\r\n',
+      'mirror/AGENTS.md': '# Same\n',
+      'alone/AGENTS.md': '# Alone\n',
+      'below/AGENTS.md': '# Below\n',
+      'below/sub/CLAUDE.md': '# Sub\n',
+    }),
+    [],
+  );
+});
+
+test('flags the AGENTS.md where Codex instructions first pass 32 KiB', () => {
+  assert.deepEqual(
+    check({
+      'AGENTS.md': 'a'.repeat(20 * 1024),
+      'pkg/AGENTS.md': 'b'.repeat(13 * 1024),
+      'pkg/deep/AGENTS.md': 'c',
+      'other/AGENTS.md': 'd'.repeat(12 * 1024),
+      'big/AGENTS.md': 'e'.repeat(33 * 1024),
+    }),
+    ['big/AGENTS.md warning instructions/codex-size', 'pkg/AGENTS.md warning instructions/codex-size'],
+  );
+  assert.deepEqual(messages({ 'AGENTS.md': 'x'.repeat(40 * 1024) }), [
+    "AGENTS.md: 40.0 KiB, over Codex's default 32 KiB instruction limit; Codex stops adding files at the limit",
+  ]);
+});
+
+test('a CLAUDE.md over 4 MiB is an error and is not read further', () => {
+  assert.deepEqual(check({ 'CLAUDE.md': `[x](missing.md)\n${'x'.repeat(4 * 1024 * 1024)}` }), [
+    'CLAUDE.md error instructions/file-size',
+  ]);
+});

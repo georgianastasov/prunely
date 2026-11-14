@@ -1,5 +1,5 @@
 import { relative, sep } from 'node:path';
-import type { DiscoveredFile, Discovery, Family } from './discover.js';
+import type { Discovery } from './discover.js';
 import type { Finding } from './finding.js';
 
 const locations = `Prunely looks for:
@@ -9,18 +9,7 @@ const locations = `Prunely looks for:
 
 const unsafeCharacters = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
 
-const familyNouns: Record<Family, string> = {
-  skill: 'skill',
-  agent: 'agent definition',
-  instructions: 'instruction file',
-};
-
-export function formatReport(
-  discovery: Discovery,
-  cwd: string,
-  findings: Finding[],
-  checked: ReadonlySet<Family>,
-): string {
+export function formatReport(discovery: Discovery, cwd: string, findings: Finding[]): string {
   const { root, files, skipped, symlinks } = discovery;
   const show = (path: string) => display(path, cwd);
 
@@ -31,11 +20,7 @@ export function formatReport(
   if (symlinks.length > 0) lines.push(`Symlinks not followed: ${symlinks.map(show).join(', ')}`);
   if (files.length === 0) lines.push(locations);
   if (findings.length > 0) lines.push('', ...formatFindings(findings, cwd));
-
-  const unchecked = files.filter((file) => !checked.has(file.family));
-  lines.push('');
-  if (unchecked.length > 0) lines.push(`Not checked yet: ${uncheckedSummary(unchecked)}`);
-  lines.push(summary(files.length - unchecked.length, unchecked.length, findings));
+  lines.push('', summary(files.length, findings));
   return `${lines.join('\n')}\n`;
 }
 
@@ -65,22 +50,12 @@ function formatFindings(findings: Finding[], cwd: string): string[] {
   );
 }
 
-function summary(checkedCount: number, uncheckedCount: number, findings: Finding[]): string {
+function summary(fileCount: number, findings: Finding[]): string {
   if (findings.length > 0) {
     const errors = findings.filter((finding) => finding.label === 'error').length;
     return `${count(errors, 'error')}, ${count(findings.length - errors, 'warning')}. No files changed.`;
   }
-  if (checkedCount === 0) return 'No files changed.';
-  if (uncheckedCount > 0) return 'No issues found in the checked files. No files changed.';
-  return 'No issues found. No files changed.';
-}
-
-function uncheckedSummary(files: DiscoveredFile[]): string {
-  return (Object.keys(familyNouns) as Family[])
-    .map((family) => [family, files.filter((file) => file.family === family).length] as const)
-    .filter(([, n]) => n > 0)
-    .map(([family, n]) => count(n, familyNouns[family]))
-    .join(', ');
+  return fileCount === 0 ? 'No files changed.' : 'No issues found. No files changed.';
 }
 
 function display(path: string, cwd: string): string {

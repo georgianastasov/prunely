@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
-import type { DiscoveredFile, Discovery } from '../discover.js';
+import { caseVariant, pathStatus, type DiscoveredFile, type Discovery } from '../discover.js';
 import { quote, type Finding, type Label } from '../finding.js';
 import { parseFrontmatter, scanMarkdown, splitLines, type Field, type Frontmatter } from '../parse.js';
 
@@ -69,7 +69,7 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
   }
 
   const bodyLine = 'bodyLine' in frontmatter ? frontmatter.bodyLine : frontmatter.status === 'none' ? 1 : undefined;
-  if (bodyLine !== undefined) checkReferences(text, bodyLine, folder, folderScanned, discovery, report);
+  if (bodyLine !== undefined) checkReferences(text, bodyLine, folder, discovery, report);
   return findings;
 }
 
@@ -157,15 +157,7 @@ function checkFieldNames(fields: Map<string, Field>, portable: boolean, report: 
   }
 }
 
-function checkReferences(
-  text: string,
-  bodyLine: number,
-  folder: string,
-  folderScanned: boolean,
-  discovery: Discovery,
-  report: Report,
-): void {
-  const blocked = [...discovery.skipped, ...discovery.symlinks];
+function checkReferences(text: string, bodyLine: number, folder: string, discovery: Discovery, report: Report): void {
   const id = 'skill/reference-path';
 
   for (const { target, line } of scanMarkdown(text, bodyLine).links) {
@@ -186,16 +178,14 @@ function checkReferences(
       continue;
     }
 
-    const unverifiable = blocked.some((path) => resolved === path || resolved.startsWith(path + sep));
-    if (!folderScanned || unverifiable || discovery.paths.has(resolved)) continue;
+    if (pathStatus(discovery, resolved) !== 'missing') continue;
 
-    const lower = resolved.toLowerCase();
-    const caseVariant = [...discovery.paths].find((path) => path.toLowerCase() === lower);
+    const variant = caseVariant(discovery, resolved);
     report(
       'warning',
       'skill/missing-file',
-      caseVariant
-        ? `${quote(target)} differs in letter case from ${quote(relative(folder, caseVariant).split(sep).join('/'))}; most systems match paths exactly`
+      variant
+        ? `${quote(target)} differs in letter case from ${quote(relative(folder, variant).split(sep).join('/'))}; most systems match paths exactly`
         : `${quote(target)} does not exist in the skill folder`,
       line,
     );

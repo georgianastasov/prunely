@@ -50,39 +50,18 @@ for (const [args, message] of usageErrors) {
 }
 
 test('scan defaults to the current directory and reports skipped directories', () => {
-  const root = tree({ 'CLAUDE.md': '', '.claude/agents/a.md': '', 'node_modules/pkg/CLAUDE.md': '' });
+  const root = tree({ 'CLAUDE.md': '# Project\n', '.claude/agents/a.md': '', 'node_modules/pkg/CLAUDE.md': '' });
   const result = run(['scan'], root);
   assert.equal(result.status, 0);
-  assert.equal(
-    result.stdout,
-    'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNot checked yet: 1 instruction file\nNo issues found in the checked files. No files changed.\n',
-  );
+  assert.equal(result.stdout, 'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNo issues found. No files changed.\n');
   assert.equal(result.stderr, '');
 });
 
-test('scan checks agents and still lists unchecked instruction files', () => {
-  const root = tree({ '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nReview code.\n', 'CLAUDE.md': '' });
-  const result = run(['scan'], root);
-  assert.equal(result.status, 1);
-  assert.equal(
-    result.stdout,
-    [
-      'Prunely — scanned 2 files',
-      '',
-      '.claude/agents/reviewer.md:1  error    agent/description  No description; Claude Code skips this agent',
-      '',
-      'Not checked yet: 1 instruction file',
-      '1 error, 0 warnings. No files changed.',
-      '',
-    ].join('\n'),
-  );
-});
-
 test('scan accepts a single file', () => {
-  const root = tree({ 'pkg/AGENTS.md': '' });
+  const root = tree({ 'pkg/AGENTS.md': '# Rules\n' });
   const result = run(['scan', 'pkg/AGENTS.md'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNot checked yet: 1 instruction file\nNo files changed.\n');
+  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n');
 });
 
 const goodSkill = '---\nname: good\ndescription: Checks things. Use when asked to check.\n---\n# Good\n';
@@ -91,7 +70,7 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
   const root = tree({
     '.claude/skills/good/SKILL.md': goodSkill,
     '.agents/skills/Bad/SKILL.md': '---\nname: Bad\ndescription: Checks things.\n---\nSee [ref](missing.md).\n',
-    'CLAUDE.md': '',
+    'CLAUDE.md': '# Project\n',
   });
   const result = run(['scan'], root);
   assert.equal(result.status, 1);
@@ -103,7 +82,6 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
       '.agents/skills/Bad/SKILL.md:2  error    skill/name          name "Bad" may use only lowercase letters, digits, and hyphens',
       '.agents/skills/Bad/SKILL.md:5  warning  skill/missing-file  "missing.md" does not exist in the skill folder',
       '',
-      'Not checked yet: 1 instruction file',
       '1 error, 1 warning. No files changed.',
       '',
     ].join('\n'),
@@ -115,6 +93,38 @@ test('scan of clean skills says no issues were found and exits 0', () => {
   const result = run(['scan'], tree({ '.claude/skills/good/SKILL.md': goodSkill }));
   assert.equal(result.status, 0);
   assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n');
+});
+
+test('scan checks skills, agents, and instruction files together', () => {
+  const root = tree({
+    '.claude/skills/good/SKILL.md': goodSkill,
+    '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nReview code.\n',
+    'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n',
+    'AGENTS.md': '# Shared rules\n',
+  });
+  const row = (location: string, label: string, id: string, message: string) =>
+    [location.padEnd(28), label.padEnd(7), id.padEnd(29), message].join('  ');
+  const result = run(['scan'], root);
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stdout,
+    [
+      'Prunely — scanned 4 files',
+      '',
+      row('.claude/agents/reviewer.md:1', 'error', 'agent/description', 'No description; Claude Code skips this agent'),
+      row(
+        'AGENTS.md',
+        'warning',
+        'instructions/agents-md-unread',
+        'By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
+      ),
+      row('CLAUDE.md:2', 'warning', 'instructions/missing-file', '"docs/setup.md" does not exist'),
+      '',
+      '1 error, 2 warnings. No files changed.',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(run(['scan'], root).stdout, result.stdout);
 });
 
 test('scan with nothing to scan lists the recognized locations and exits 0', () => {

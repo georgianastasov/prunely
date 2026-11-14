@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 type SkillLocation = '.claude' | '.agents' | 'plugin' | 'portable-plugin' | 'dual-plugin';
 type AgentLocation = '.claude' | 'plugin';
@@ -9,8 +9,6 @@ export type DiscoveredFile =
   | { family: 'skill'; path: string; location: SkillLocation; nearMiss: boolean }
   | { family: 'agent'; path: string; location: AgentLocation }
   | { family: 'instructions'; path: string; nearMiss: boolean };
-
-export type Family = DiscoveredFile['family'];
 
 export interface Discovery {
   root: string;
@@ -38,6 +36,19 @@ export function discover(target: string): Discovery {
   if (stat.isDirectory()) walk(root, plugins, discovery);
   else if (stat.isFile()) add(root, plugins, discovery);
   return discovery;
+}
+
+export function pathStatus(discovery: Discovery, path: string): 'found' | 'missing' | 'unverifiable' {
+  const inside = relative(discovery.root, path);
+  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return 'unverifiable';
+  const blocked = [...discovery.skipped, ...discovery.symlinks].some((entry) => path === entry || path.startsWith(entry + sep));
+  if (blocked) return 'unverifiable';
+  return discovery.paths.has(path) ? 'found' : 'missing';
+}
+
+export function caseVariant(discovery: Discovery, path: string): string | undefined {
+  const lower = path.toLowerCase();
+  return [...discovery.paths].find((entry) => entry.toLowerCase() === lower);
 }
 
 function walk(dir: string, plugins: Map<string, PluginKind>, discovery: Discovery): void {

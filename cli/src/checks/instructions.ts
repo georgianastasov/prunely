@@ -1,0 +1,228 @@
+import { lstatSync, readFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { caseVariant, pathStatus, type Discovery } from '../discover.js';
+import { quote, type Finding, type Label } from '../finding.js';
+import { scanMarkdown, splitLines, type Import, type Link } from '../parse.js';
+
+type Report = (path: string, label: Label, id: string, message: string, line?: number) => void;
+
+interface Loaded {
+  path: string;
+  claude: boolean;
+  size: number;
+  text?: string;
+}
+
+const claudeCodeSkipBytes = 4 * 1024 * 1024;
+const codexDefaultBytes = 32 * 1024;
+const maxImportHops = 4;
+const usuallyAbsent = new Set(['node_modules', 'dist', 'build', 'out', 'coverage']);
+
+export function checkInstructions(discovery: Discovery): Finding[] {
+  const findings: Finding[] = [];
+  const report: Report = (path, label, id, message, line) => {
+    findings.push({ path, line, label, id, message });
+  };
+  const loaded: Loaded[] = [];
+
+  for (const file of discovery.files) {
+    if (file.family !== 'instructions') continue;
+    const { path } = file;
+    if (file.nearMiss) {
+      checkFileName(path, discovery, report);
+      continue;
+    }
+
+    const claude = basename(path) === 'CLAUDE.md';
+    const size = lstatSync(path).size;
+    if (size > claudeCodeSkipBytes) {
+      report(path, 'error', 'instructions/file-size', 'Over 4 MiB; Claude Code skips the file and loads none of it');
+      loaded.push({ path, claude, size });
+      continue;
+    }
+
+    const text = readFileSync(path, 'utf8');
+    const visible = claude ? text.replace(/<!--[\s\S]*?-->/g, '') : text;
+    if (visible.trim() === '') {
+      const message = visible === text ? 'Empty file; it gives no instructions' : 'Only HTML comments, which Claude Code strips; it gives no instructions';
+      report(path, 'warning', 'instructions/empty', message);
+      loaded.push({ path, claude, size });
+      continue;
+    }
+
+    loaded.push({ path, claude, size, text });
+    if (claude) checkLength(path, text, report);
+    const { links, imports } = scanMarkdown(text);
+    checkImports(path, imports, discovery, report);
+    checkLinks(path, links, discovery, report);
+  }
+
+  checkCodexSize(loaded.filter((file) => !file.claude), discovery, report);
+  checkUnreadAgentsMd(loaded, discovery, report);
+  return findings;
+}
+
+function checkFileName(path: string, discovery: Discovery, report: Report): void {
+  const id = 'instructions/file-name';
+  const name = basename(path);
+  if (name === 'AGENTS.local.md') return report(path, 'warning', id, 'Neither Claude Code nor Codex reads AGENTS.local.md');
+
+  const dir = dirname(path);
+  const expected = name.toLowerCase() === 'claude.md' ? 'CLAUDE.md' : 'AGENTS.md';
+  if (!discovery.paths.has(dir) || discovery.paths.has(join(dir, expected))) return;
+  report(
+    path,
+    'warning',
+    id,
+    name === 'AGENT.md'
+      ? 'Tools look for AGENTS.md, so AGENT.md is not read'
+      : `Named ${quote(name)}; tools look for exactly ${expected}, so case-sensitive systems do not load it`,
+  );
+}
+
+function checkLength(path: string, text: string, report: Report): void {
+  let count = 0;
+  let comment = false;
+  for (const line of splitLines(text)) {
+    if (!comment && /^ {0,3}<!--/.test(line)) comment = true;
+    if (comment) {
+      if (line.includes('-->')) comment = false;
+      continue;
+    }
+    count++;
+  }
+  if (count > 200) {
+    report(path, 'warning', 'instructions/length', `${count} lines, not counting HTML comments; Claude Code recommends under 200 per CLAUDE.md`);
+  }
+}
+
+function checkImports(path: string, imports: Import[], discovery: Discovery, report: Report): void {
+  const id = 'instructions/import';
+  const dir = dirname(path);
+  for (const item of imports) {
+    if (!item.pathLike) continue;
+    if (item.quoted) {
+      report(path, 'warning', id, `Quoted import ${quote(item.path)} is not imported; remove the quotes and escape spaces with a backslash`, item.line);
+      continue;
+    }
+    const target = localPath(dir, item.path);
+    if (!target || usuallyMissing(item.path) || pathStatus(discovery, target) !== 'missing') continue;
+    report(path, 'warning', id, missing(`Import ${quote(item.path)}`, target, dir, discovery, ', so nothing is imported'), item.line);
+  }
+}
+
+function checkLinks(path: string, links: Link[], discovery: Discovery, report: Report): void {
+  const dir = dirname(path);
+  for (const { target, line } of links) {
+    const fromFile = localPath(dir, target);
+    if (!fromFile || usuallyMissing(target)) continue;
+    const fromRoot = resolve(discovery.root, target);
+    if (pathStatus(discovery, fromFile) !== 'missing' || pathStatus(discovery, fromRoot) !== 'missing') continue;
+    report(path, 'warning', 'instructions/missing-file', missing(quote(target), fromFile, dir, discovery, ''), line);
+  }
+}
+
+function checkCodexSize(agentsFiles: Loaded[], discovery: Discovery, report: Report): void {
+  const sizes = new Map(agentsFiles.map((file) => [dirname(file.path), file.size]));
+  for (const file of agentsFiles) {
+    let total = 0;
+    for (let dir = dirname(file.path); ; dir = dirname(dir)) {
+      total += sizes.get(dir) ?? 0;
+      if (dir === discovery.root || dir === dirname(dir)) break;
+    }
+    const above = total - file.size;
+    if (total <= codexDefaultBytes || above > codexDefaultBytes) continue;
+    const kib = (total / 1024).toFixed(1);
+    report(
+      file.path,
+      'warning',
+      'instructions/codex-size',
+      above > 0
+        ? `With the AGENTS.md files above it, Codex's instructions reach ${kib} KiB, over its default 32 KiB limit; Codex stops adding files at the limit`
+        : `${kib} KiB, over Codex's default 32 KiB instruction limit; Codex stops adding files at the limit`,
+    );
+  }
+}
+
+function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, report: Report): void {
+  const claudeFiles = loaded.filter((file): file is Loaded & { text: string } => file.claude && file.text !== undefined);
+  const symlinked = discovery.symlinks.filter((path) => basename(path) === 'CLAUDE.md');
+  const reached = new Map<string, Set<string>>();
+
+  for (const agents of loaded) {
+    if (agents.claude || agents.text === undefined) continue;
+    const scope = claudeScope(agents.path);
+    const covers = (path: string) => contains(claudeScope(path), scope);
+    const suppressors = claudeFiles.filter((file) => covers(file.path));
+    if (suppressors.length === 0 || symlinked.some(covers)) continue;
+
+    const content = splitLines(agents.text).join('\n');
+    const connected = suppressors.some((file) => {
+      if (splitLines(file.text).join('\n') === content) return true;
+      if (!reached.has(file.path)) reached.set(file.path, importedFiles(file.path, discovery));
+      return reached.get(file.path)?.has(agents.path);
+    });
+    if (connected) continue;
+
+    const nearest = suppressors.reduce((a, b) => (claudeScope(b.path).length > claudeScope(a.path).length ? b : a));
+    report(
+      agents.path,
+      'warning',
+      'instructions/agents-md-unread',
+      `By default, Claude Code reads ${quote(posix(relative(dirname(agents.path), nearest.path)))} instead of this file; import it there with @${posix(relative(dirname(nearest.path), agents.path))}`,
+    );
+  }
+}
+
+function importedFiles(start: string, discovery: Discovery): Set<string> {
+  const seen = new Set<string>();
+  let frontier = [start];
+  for (let hop = 0; hop < maxImportHops && frontier.length > 0; hop++) {
+    const next: string[] = [];
+    for (const file of frontier) {
+      for (const item of scanMarkdown(readSmallFile(file)).imports) {
+        const target = item.quoted ? undefined : localPath(dirname(file), item.path);
+        if (!target || seen.has(target) || pathStatus(discovery, target) !== 'found') continue;
+        seen.add(target);
+        next.push(target);
+      }
+    }
+    frontier = next;
+  }
+  return seen;
+}
+
+function readSmallFile(path: string): string {
+  const stat = lstatSync(path);
+  return stat.isFile() && stat.size <= claudeCodeSkipBytes ? readFileSync(path, 'utf8') : '';
+}
+
+function localPath(dir: string, target: string): string | undefined {
+  return /^[~/]|^[a-z]:|\\/i.test(target) ? undefined : resolve(dir, target);
+}
+
+function usuallyMissing(target: string): boolean {
+  const segments = target.split('/');
+  return segments.some((segment) => usuallyAbsent.has(segment)) || /^\.env(\.|$)/.test(segments[segments.length - 1]);
+}
+
+function missing(subject: string, target: string, dir: string, discovery: Discovery, consequence: string): string {
+  const variant = caseVariant(discovery, target);
+  return variant
+    ? `${subject} differs in letter case from ${quote(posix(relative(dir, variant)))}; most systems match paths exactly`
+    : `${subject} does not exist${consequence}`;
+}
+
+function claudeScope(path: string): string {
+  const dir = dirname(path);
+  return basename(dir) === '.claude' ? dirname(dir) : dir;
+}
+
+function contains(ancestor: string, path: string): boolean {
+  const rel = relative(ancestor, path);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function posix(path: string): string {
+  return path.split(sep).join('/');
+}
