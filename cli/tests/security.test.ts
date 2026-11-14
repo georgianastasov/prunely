@@ -18,7 +18,8 @@ const project = {
 };
 
 function scan(cwd: string, ...args: string[]) {
-  return spawnSync(process.execPath, [cli, 'scan', ...args], { cwd, encoding: 'utf8' });
+  const env = { ...process.env, FORCE_COLOR: undefined, NO_COLOR: undefined };
+  return spawnSync(process.execPath, [cli, 'scan', ...args], { cwd, encoding: 'utf8', env });
 }
 
 function mapFiles(files: Record<string, string>, change: (content: string) => string): Record<string, string> {
@@ -35,7 +36,7 @@ function snapshot(root: string): Record<string, string> {
 }
 
 test('CLI source imports no process, network, or file-writing APIs', () => {
-  const allowedModules = new Set(['node:fs', 'node:path', 'node:util', 'yaml']);
+  const allowedModules = new Set(['node:fs', 'node:path', 'node:util', 'picocolors', 'yaml']);
   const readOnlyFs = new Set(['lstatSync', 'readdirSync', 'readFileSync', 'type Dirent']);
   const sources = readdirSync(sourceDir, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts'));
   assert.ok(sources.length >= 8);

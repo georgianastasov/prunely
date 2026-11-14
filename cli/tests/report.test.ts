@@ -3,7 +3,8 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { DiscoveredFile, Discovery } from '../src/discover.js';
 import type { Finding, Label } from '../src/finding.js';
-import { exitCode, formatReport } from '../src/report.js';
+import { stripVTControlCharacters } from 'node:util';
+import { colorEnabled, exitCode, formatReport } from '../src/report.js';
 
 const cwd = resolve('/work');
 const at = (...segments: string[]) => join(cwd, ...segments);
@@ -99,6 +100,47 @@ test('the header counts the discovered files by family and leaves out empty fami
   assert.equal(header(files), 'Prunely — scanned 4 files: 2 skills, 1 agent, 1 instruction file');
   assert.equal(header(files.slice(2, 3)), 'Prunely — scanned 1 file: 1 agent');
   assert.equal(header(files.slice(0, 2)), 'Prunely — scanned 2 files: 2 skills');
+});
+
+test('colors are used on a terminal unless NO_COLOR is set; FORCE_COLOR forces them elsewhere; TERM=dumb turns them off', () => {
+  assert.equal(colorEnabled(true, {}), true);
+  assert.equal(colorEnabled(false, {}), false);
+  assert.equal(colorEnabled(false, { CI: 'true' }), false);
+  assert.equal(colorEnabled(true, { NO_COLOR: '1' }), false);
+  assert.equal(colorEnabled(true, { NO_COLOR: '' }), true);
+  assert.equal(colorEnabled(true, { TERM: 'dumb' }), false);
+  assert.equal(colorEnabled(false, { FORCE_COLOR: '1' }), true);
+  assert.equal(colorEnabled(false, { FORCE_COLOR: '' }), true);
+  assert.equal(colorEnabled(true, { FORCE_COLOR: '0' }), false);
+  assert.equal(colorEnabled(true, { FORCE_COLOR: 'false' }), false);
+  assert.equal(colorEnabled(false, { FORCE_COLOR: '1', NO_COLOR: '1' }), false);
+});
+
+test('colored output styles only labels, fix:, the clean result, and the header name, and keeps the plain text and alignment', () => {
+  const findings = [
+    { ...finding('CLAUDE.md', 'warning', 'instructions/import', 'Missing import', 2), fix: 'add @a.md' },
+    finding('b/CLAUDE.md', 'error', 'instructions/file-size', 'Over 4 MiB', 1),
+  ];
+  const scanned = discovery(['CLAUDE.md', 'b/CLAUDE.md']);
+  const plain = formatReport(scanned, cwd, findings);
+  const colored = formatReport(scanned, cwd, findings, true);
+  assert.doesNotMatch(plain, /\u001b/);
+  assert.equal(stripVTControlCharacters(colored), plain);
+  assert.deepEqual(colored.split('\n'), [
+    '\u001b[1mPrunely\u001b[22m — scanned 2 files: 2 instruction files',
+    '',
+    'b/CLAUDE.md:1  \u001b[31merror\u001b[39m    instructions/file-size  Over 4 MiB',
+    'CLAUDE.md:2    \u001b[33mwarning\u001b[39m  instructions/import     Missing import',
+    '  \u001b[36mfix:\u001b[39m add @a.md',
+    '',
+    '\u001b[31m1 error\u001b[39m, \u001b[33m1 warning\u001b[39m in 2 files. No files changed.',
+    '',
+  ]);
+
+  const clean = formatReport(discovery(['CLAUDE.md']), cwd, [], true);
+  assert.equal(clean, '\u001b[1mPrunely\u001b[22m — scanned 1 file: 1 instruction file\n\n\u001b[32mNo issues found.\u001b[39m No files changed.\n');
+  const empty = formatReport(discovery([]), cwd, [], true);
+  assert.equal(stripVTControlCharacters(empty), formatReport(discovery([]), cwd, []));
 });
 
 test('a clean scan says no issues were found and exits 0', () => {

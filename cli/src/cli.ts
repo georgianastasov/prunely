@@ -6,7 +6,7 @@ import { checkInstructions } from './checks/instructions.js';
 import { checkSkills } from './checks/skills.js';
 import { discover, type Discovery } from './discover.js';
 import { closest, type Finding } from './finding.js';
-import { display, exitCode, formatReport, sanitize } from './report.js';
+import { colorEnabled, display, exitCode, formatReport, sanitize } from './report.js';
 
 const help = `Usage: prunely scan [path]
 
@@ -78,7 +78,7 @@ function scan(target: string): number {
     return fail(scanError(error));
   }
 
-  process.stdout.write(formatReport(discovery, process.cwd(), findings));
+  process.stdout.write(formatReport(discovery, process.cwd(), findings, colorEnabled(process.stdout.isTTY === true, process.env)));
   return exitCode(findings);
 }
 

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { tree } from './tree.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
@@ -10,8 +11,10 @@ const packageJson = JSON.parse(readFileSync(new URL('../../package.json', import
   version: string;
 };
 
-function run(args: string[], cwd = process.cwd()) {
-  return spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8' });
+// The test runner may pass FORCE_COLOR to child processes, so color variables are cleared unless a test sets them.
+function run(args: string[], cwd = process.cwd(), colorEnv: NodeJS.ProcessEnv = {}) {
+  const env = { ...process.env, FORCE_COLOR: undefined, NO_COLOR: undefined, ...colorEnv };
+  return spawnSync(process.execPath, [cli, ...args], { cwd, encoding: 'utf8', env });
 }
 
 test('no arguments prints help and exits 0', () => {
@@ -161,6 +164,27 @@ test('scan checks skills, agents, and instruction files together', () => {
     ].join('\n'),
   );
   assert.equal(run(['scan'], root).stdout, result.stdout);
+});
+
+test('piped output is plain; FORCE_COLOR colors it without changing text, exit code, or streams; NO_COLOR wins', () => {
+  const root = tree({ '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nReview code.\n', 'CLAUDE.md': '# Project\n' });
+  const plain = run(['scan'], root);
+  const forced = run(['scan'], root, { FORCE_COLOR: '1' });
+  const disabled = run(['scan'], root, { FORCE_COLOR: '1', NO_COLOR: '1' });
+  assert.doesNotMatch(plain.stdout, /\u001b/);
+  assert.match(forced.stdout, /\u001b\[31merror\u001b\[39m/);
+  assert.equal(stripVTControlCharacters(forced.stdout), plain.stdout);
+  assert.equal(disabled.stdout, plain.stdout);
+  assert.equal(disabled.status, 1);
+  for (const result of [plain, forced]) {
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, '');
+  }
+
+  const usage = run(['scan', '--json'], root, { FORCE_COLOR: '1' });
+  assert.equal(usage.status, 2);
+  assert.equal(usage.stdout, '');
+  assert.doesNotMatch(usage.stderr, /\u001b/);
 });
 
 test('scan with nothing to scan lists the recognized locations and exits 0', () => {

@@ -42,6 +42,8 @@ CLAUDE.md:2                    warning  instructions/import            Import "d
 
 A clean scan ends with `No issues found. No files changed.`
 
+On a terminal, `error` is red, `warning` is yellow, `fix:` is cyan, `No issues found.` is green, and the header's `Prunely` is bold; everything else keeps your terminal's default color. Output that is piped, redirected to a file, or written to a CI log is plain text. Set `NO_COLOR` to turn colors off, or `FORCE_COLOR` (any value except `0` or `false`) to keep them in a pipe. With colors removed, the text is identical.
+
 Each finding gives the file and line, a label, a check ID, and what is wrong and why. When one correction is certain, an indented `fix:` line below the finding says what to change. Errors come first, then warnings, each sorted by path, line, and check ID. The first line counts the scanned files by family, and the last line counts findings and the files they are in. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
 
 | Label | Meaning |
