@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
 import type { DiscoveredFile, Discovery } from '../discover.js';
 import { quote, type Finding, type Label } from '../finding.js';
-import { parseFrontmatter, type Field } from '../parse.js';
+import { parseFrontmatter, splitLines, type Field } from '../parse.js';
 
 type Agent = Extract<DiscoveredFile, { family: 'agent' }>;
 type Report = (label: Label, id: string, message: string, line?: number) => void;
@@ -58,7 +58,10 @@ export function checkAgents(discovery: Discovery): Finding[] {
 
 function checkAgent(agent: Agent, report: Report): { name: string; line: number } | undefined {
   const plugin = agent.location === 'plugin';
-  const frontmatter = parseFrontmatter(readFileSync(agent.path, 'utf8'));
+  const text = readFileSync(agent.path, 'utf8');
+  const frontmatter = parseFrontmatter(text);
+  const broken = frontmatter.status === 'none' ? frontmatter.delimiterLine !== undefined : frontmatter.status !== 'ok';
+  if (broken && !plugin && !setsAgentField(text)) return undefined;
 
   if (frontmatter.status === 'none') {
     const { delimiterLine } = frontmatter;
@@ -108,6 +111,15 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
 
   checkFields(fields, plugin, report);
   return name && !nameProblem && typeof name.value === 'string' ? { name: name.value, line: name.line } : undefined;
+}
+
+function setsAgentField(text: string): boolean {
+  const lines = splitLines(text);
+  const start = lines.findIndex((line) => line.trim() !== '');
+  for (let i = start + 1; i < lines.length && !/^---[ \t]*$/.test(lines[i]); i++) {
+    if (documentedFields.has(/^([\w-]+)[ \t]*:/.exec(lines[i])?.[1] ?? '')) return true;
+  }
+  return false;
 }
 
 function invalidName(value: unknown): string | undefined {

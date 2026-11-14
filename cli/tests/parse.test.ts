@@ -155,6 +155,74 @@ test('ignores links in code and HTML comments', () => {
   assert.deepEqual(links(text), ['14:i.md', '17:k.md', '19:l.md', '20:m.md']);
 });
 
+test('ignores fenced code inside lists and blockquotes, but not list text after it', () => {
+  const text = [
+    '- Setup',
+    '  - Install',
+    '    ```bash',
+    '    @scripts/setup.md [nested fence](a.md)',
+    '    ```',
+    '    [after nested fence](b.md)',
+    '- ~~~',
+    '  [fence on the marker line](c.md)',
+    '  ~~~',
+    '1. ```md',
+    '   [ordered](d.md)',
+    '   ```',
+    '> ```',
+    '> [quoted fence](e.md)',
+    '> ```',
+    '> > ```',
+    '> > [nested quote](f.md)',
+    '> > ```',
+    '',
+    '>     [indented code in a quote](g.md)',
+    '',
+    '[after](h.md)',
+  ].join('\n');
+  assert.deepEqual(links(text), ['6:b.md', '22:h.md']);
+  assert.deepEqual(scanMarkdown(text).imports, []);
+});
+
+test('closes a fence only at its own level', () => {
+  const text = [
+    '```markdown',
+    '- item',
+    '    ```',
+    '    [example](a.md)',
+    '    ```',
+    '> ```',
+    '> [quoted example](b.md)',
+    '```',
+    '[after fence](c.md)',
+    '> ```',
+    '> [unclosed quote fence](d.md)',
+    '',
+    '[after quote](e.md)',
+  ].join('\n');
+  assert.deepEqual(links(text), ['9:c.md', '13:e.md']);
+});
+
+test('ignores code spans that continue onto the next lines of a paragraph', () => {
+  const text = [
+    'Run `cat',
+    '@docs/a.md [in span](a.md)',
+    'more` then [after span](b.md).',
+    '- Use `npm',
+    '  test [in list span](c.md)` here',
+    '',
+    '- item `x',
+    '- item [next item](d.md) y`',
+    '# Heading `x',
+    '[below heading](e.md) y`',
+    '',
+    'unclosed ` [stray](f.md)',
+    '[next line](g.md)',
+  ].join('\n');
+  assert.deepEqual(links(text), ['3:b.md', '8:d.md', '10:e.md', '12:f.md', '13:g.md']);
+  assert.deepEqual(scanMarkdown(text).imports, []);
+});
+
 test('starts scanning at the given line', () => {
   assert.deepEqual(links('---\nname: x\n---\n[body](a.md)\n', 4), ['4:a.md']);
 });

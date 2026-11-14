@@ -114,7 +114,7 @@ These are Claude Code checks. Plugin agents are agents under a Claude Code manif
 | `agent/duplicate-name` | error | warning | The same `name` twice in one `.claude/agents/` tree or one plugin agents folder. Claude Code loads only one of them |
 | `agent/disallowed-tools` | warning | warning | A `disallowedTools` entry with a specifier, such as `Bash(git push *)`, which removes the whole tool |
 
-A project file with no frontmatter, or with frontmatter but no agent fields, is documentation and is not checked. `model` and `color` are not validated.
+A project file with no frontmatter, or whose frontmatter sets no documented agent field, is documentation and is not checked, even when that frontmatter is broken or starts after line 1. `model` and `color` are not validated.
 
 ### Instruction files
 
@@ -138,7 +138,7 @@ Judgment belongs to Prunely's AI auditors, which run inside Claude Code or Codex
 ## Limitations
 
 - **Project root.** Root-relative links such as `docs/setup.md`, and unread `AGENTS.md` files, are judged against the project root: the nearest folder with `.git` inside the scan, or otherwise the scan root. When you scan a folder below your working directory, as in `prunely scan packages/app`, the project root may lie outside the scan, so only explicitly relative links (`./`, `../`) are checked and unread `AGENTS.md` files are not reported. Running `prunely scan` inside a subfolder of a Git repository, when that subfolder has no `.git` of its own, treats the subfolder as the project root, so links written relative to the repository root can be reported as missing.
-- **Conservative Markdown parsing.** Only inline links and images are read. Reference-style links, code spans that cross lines, and links in list items indented four spaces after a blank line are missed. Anything inside code is ignored.
+- **Conservative Markdown parsing.** Only inline links and images are read. Reference-style links, and links in list items indented four spaces after a blank line, are missed. Anything inside code is ignored, but a code span is not recognized when it continues onto a line that starts with a symbol such as `-`, `#`, or `<`.
 - **Unverifiable targets are skipped.** Links and imports that point outside the scan, into `.git` or `node_modules`, through a symlink, or to files that are usually absent from a checkout (`.env`, `dist/`, `build/`, `out/`, `coverage/`) are never reported. Scanning a single file checks only that file.
 - **Codex size is a lower bound.** `AGENTS.override.md`, fallback file names, and your global `AGENTS.md` are not counted.
 - **Platform facts change.** Field lists, values, and limits follow the Claude Code and Codex documentation as of November 2026.

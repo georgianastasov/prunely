@@ -27,6 +27,11 @@ export interface Import {
 const delimiter = /^---[ \t]*$/;
 const linkStart = /(?<!\\)!?\[(?:[^[\]\\]|\\.|\[[^[\]]*\])*\]\(/g;
 const importToken = /(?<=^|[\s(])@(?:"([^"]*)"|'([^']*)'|((?:\\ |\S)+))/g;
+const quotePrefix = /^(?: {0,3}> ?)*/;
+const fenceOpening = /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$/;
+const fenceClosing = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/;
+// Anything that might start a new block ends a paragraph, so a stray backtick cannot hide the next block.
+const blockStart = /^[ \t]*(?:[-*+#|<=_]|`{3}|~{3}|\d{1,9}[.)])/;
 
 export function splitLines(text: string): string[] {
   const normalized = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
@@ -97,62 +102,91 @@ export function scanMarkdown(text: string, startLine = 1): { links: Link[]; impo
   const links: Link[] = [];
   const imports: Import[] = [];
   const comment = { open: false };
-  let fence: string | undefined;
+  let fence: { marker: string; indent: number; depth: number } | undefined;
   let indentedCode = false;
   let previousBlank = true;
 
-  const isCode = (line: string, blank: boolean): boolean => {
+  const isCode = (content: string, depth: number, blank: boolean): boolean => {
+    if (fence && depth < fence.depth) fence = undefined;
     if (fence) {
-      const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-      if (closing && closing[1][0] === fence[0] && closing[1].length >= fence.length) fence = undefined;
-      return true;
-    }
-    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (opening && !(opening[1][0] === '`' && line.slice(opening[0].length).includes('`'))) {
-      fence = opening[1];
+      const closing = fenceClosing.exec(content);
+      if (
+        closing &&
+        depth === fence.depth &&
+        closing[2][0] === fence.marker[0] &&
+        closing[2].length >= fence.marker.length &&
+        width(closing[1]) <= fence.indent + 3
+      ) {
+        fence = undefined;
+      }
       return true;
     }
     if (blank) return false;
-    indentedCode = /^( {4}|\t)/.test(line) && (indentedCode || previousBlank);
-    return indentedCode;
+    indentedCode = /^( {4}|\t)/.test(content) && (indentedCode || previousBlank);
+    if (indentedCode) return true;
+    const opening = fenceOpening.exec(content);
+    if (!opening || (opening[2][0] === '`' && opening[3].includes('`'))) return false;
+    fence = { marker: opening[2], indent: width(opening[1]), depth };
+    return true;
   };
 
   const lines = splitLines(text);
   for (let index = startLine - 1; index < lines.length; index++) {
-    const line = lines[index];
-    const blank = line.trim() === '';
-    const code = !comment.open && isCode(line, blank);
+    const { depth, content } = unquote(lines[index]);
+    const blank = content.trim() === '';
+    const code = !comment.open && isCode(content, depth, blank);
     previousBlank = blank;
-    if (!code) collect(visibleText(line, comment), index + 1, links, imports);
+    if (code) continue;
+
+    let end = index + 1;
+    if (!blank && !/^[ \t]*[#|]/.test(content)) {
+      for (; end < lines.length; end++) {
+        const next = unquote(lines[end]);
+        if (next.depth !== depth || next.content.trim() === '' || blockStart.test(next.content)) break;
+      }
+    }
+    const visible = visibleText(lines.slice(index, end).join('\n'), comment).split('\n');
+    visible.forEach((line, offset) => collect(line, index + offset + 1, links, imports));
+    index = end - 1;
   }
   return { links, imports };
 }
 
-function visibleText(line: string, comment: { open: boolean }): string {
-  const closingRun = backtickRuns(line);
+function unquote(line: string): { depth: number; content: string } {
+  const prefix = quotePrefix.exec(line)?.[0] ?? '';
+  return { depth: prefix.split('>').length - 1, content: line.slice(prefix.length) };
+}
+
+function width(indent: string): number {
+  return indent.replace(/\t/g, '    ').length;
+}
+
+function visibleText(text: string, comment: { open: boolean }): string {
+  const closingRun = backtickRuns(text);
+  const hidden = (from: number, to: number) => ` ${text.slice(from, to).replace(/[^\n]/g, '')}`;
   let visible = '';
   let i = 0;
-  while (i < line.length) {
+  while (i < text.length) {
     if (comment.open) {
-      const end = line.indexOf('-->', i);
+      const end = text.indexOf('-->', i);
       if (end === -1) break;
       comment.open = false;
-      visible += ' ';
+      visible += hidden(i, end);
       i = end + 3;
-    } else if (line.startsWith('<!--', i)) {
+    } else if (text.startsWith('<!--', i)) {
       comment.open = true;
       i += 4;
-    } else if (line[i] === '`') {
+    } else if (text[i] === '`') {
       let run = 1;
-      while (line[i + run] === '`') run++;
+      while (text[i + run] === '`') run++;
       const close = closingRun(i, run);
-      visible += close === -1 ? line.slice(i, i + run) : ' ';
+      visible += close === -1 ? text.slice(i, i + run) : hidden(i, close);
       i = close === -1 ? i + run : close + run;
-    } else if (line[i] === '\\') {
-      visible += line.slice(i, i + 2);
+    } else if (text[i] === '\\') {
+      visible += text.slice(i, i + 2);
       i += 2;
     } else {
-      visible += line[i];
+      visible += text[i];
       i++;
     }
   }
