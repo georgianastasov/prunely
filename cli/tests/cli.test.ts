@@ -81,11 +81,13 @@ for (const [args, message, suggestion] of usageErrors) {
   });
 }
 
+const rule = '─'.repeat(45);
+
 test('scan defaults to the current directory and reports skipped directories', () => {
   const root = tree({ 'CLAUDE.md': '# Project\n', '.claude/agents/a.md': '', 'node_modules/pkg/CLAUDE.md': '' });
   const result = run(['scan'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 2 files: 1 agent, 1 instruction file\nSkipped: node_modules/\n\nNo issues found. No files changed.\n');
+  assert.equal(result.stdout, 'Prunely — 2 files scanned\n1 agent · 1 instruction\nSkipped: node_modules/\n\nNo issues found.\nNo files changed.\n');
   assert.equal(result.stderr, '');
 });
 
@@ -93,14 +95,21 @@ test('scan run inside a project without .git still checks project-relative links
   const root = tree({ 'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n', 'docs/guide.md': '' });
   const result = run(['scan'], root);
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /\nCLAUDE\.md:2 +warning +instructions\/missing-file +"docs\/setup\.md" does not exist\n/);
+  assert.match(result.stdout, /\nCLAUDE\.md:2 {2}warning {2}instructions\/missing-file\n {2}"docs\/setup\.md" does not exist\.\n/);
 });
 
-test('scan accepts a single file', () => {
-  const root = tree({ 'pkg/AGENTS.md': '# Rules\n' });
-  const result = run(['scan', 'pkg/AGENTS.md'], root);
-  assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file: 1 instruction file\n\nNo issues found. No files changed.\n');
+test('scan accepts a single file and shows its path as given', () => {
+  const root = tree({ 'pkg/AGENTS.md': '# Rules\n', 'pkg/CLAUDE.md': '' });
+  const clean = run(['scan', 'pkg/AGENTS.md'], root);
+  assert.equal(clean.status, 0);
+  assert.equal(clean.stdout, 'Prunely — 1 file scanned\n1 instruction\n\nNo issues found.\nNo files changed.\n');
+  assert.match(run(['scan', 'pkg/CLAUDE.md'], root).stdout, /\npkg\/CLAUDE\.md {2}warning {2}instructions\/empty\n/);
+});
+
+test('a subfolder scan shows locations relative to the working directory', () => {
+  const root = tree({ 'projects/lab/.claude/agents/reviewer.md': '---\nname: reviewer\ndescription: Reviews code.\ntool: Read\n---\nReview.\n' });
+  const result = run(['scan', 'projects/lab'], root);
+  assert.match(result.stdout, /\n\nprojects\/lab\/\.claude\/agents\/reviewer\.md:4 {2}warning {2}agent\/unknown-field\n/);
 });
 
 const goodSkill = '---\nname: good\ndescription: Checks things. Use when asked to check.\n---\n# Good\n';
@@ -116,14 +125,22 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
   assert.equal(
     result.stdout,
     [
-      'Prunely — scanned 3 files: 2 skills, 1 instruction file',
+      'Prunely — 3 files scanned',
+      '2 skills · 1 instruction',
       '',
-      '.agents/skills/bad/SKILL.md:1  error    skill/description   No description; agents use it to decide when to load the skill',
-      '.agents/skills/bad/SKILL.md:2  warning  skill/name          name "Bad" may use only lowercase letters, digits, and hyphens',
+      '.agents/skills/bad/SKILL.md:1  error  skill/description',
+      '  No description; agents use it to decide when to load the skill.',
+      '',
+      '.agents/skills/bad/SKILL.md:2  warning  skill/name',
+      '  Invalid name "Bad". Use only lowercase letters, digits, and hyphens.',
       '  fix: use name: bad',
-      '.agents/skills/bad/SKILL.md:4  warning  skill/missing-file  "missing.md" does not exist in the skill folder',
       '',
-      '1 error, 2 warnings in 1 file. No files changed.',
+      '.agents/skills/bad/SKILL.md:4  warning  skill/missing-file',
+      '  "missing.md" does not exist in the skill folder.',
+      '',
+      rule,
+      '1 error, 2 warnings in 1 file',
+      'No files changed.',
       '',
     ].join('\n'),
   );
@@ -133,7 +150,7 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
 test('scan of clean skills says no issues were found and exits 0', () => {
   const result = run(['scan'], tree({ '.claude/skills/good/SKILL.md': goodSkill }));
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file: 1 skill\n\nNo issues found. No files changed.\n');
+  assert.equal(result.stdout, 'Prunely — 1 file scanned\n1 skill\n\nNo issues found.\nNo files changed.\n');
 });
 
 test('scan checks skills, agents, and instruction files together', () => {
@@ -144,22 +161,28 @@ test('scan checks skills, agents, and instruction files together', () => {
     'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n',
     'AGENTS.md': '# Shared rules\n',
   });
-  const row = (location: string, label: string, id: string, message: string) =>
-    [location.padEnd(28), label.padEnd(7), id.padEnd(29), message].join('  ');
   const result = run(['scan'], root);
   assert.equal(result.status, 1);
   assert.equal(
     result.stdout,
     [
-      'Prunely — scanned 4 files: 1 skill, 1 agent, 2 instruction files',
+      'Prunely — 4 files scanned',
+      '1 skill · 1 agent · 2 instructions',
       'Skipped: .git/',
       '',
-      row('.claude/agents/reviewer.md:1', 'error', 'agent/description', 'No description; Claude Code skips this agent'),
-      row('AGENTS.md', 'warning', 'instructions/agents-md-unread', 'By default, Claude Code reads "CLAUDE.md" instead of this file'),
-      '  fix: add @AGENTS.md to "CLAUDE.md"',
-      row('CLAUDE.md:2', 'warning', 'instructions/missing-file', '"docs/setup.md" does not exist'),
+      '.claude/agents/reviewer.md:1  error  agent/description',
+      '  No description; Claude Code skips this agent.',
       '',
-      '1 error, 2 warnings in 3 files. No files changed.',
+      'AGENTS.md  warning  instructions/agents-md-unread',
+      '  By default, Claude Code reads "CLAUDE.md" instead of this file.',
+      '  fix: add @AGENTS.md to "CLAUDE.md"',
+      '',
+      'CLAUDE.md:2  warning  instructions/missing-file',
+      '  "docs/setup.md" does not exist.',
+      '',
+      rule,
+      '1 error, 2 warnings in 3 files',
+      'No files changed.',
       '',
     ].join('\n'),
   );

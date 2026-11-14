@@ -154,11 +154,11 @@ test('name, frontmatter, and field findings suggest a fix only when one correcti
     '.agents/skills/hyphen/SKILL.md:2 name "-hyphen" must not start or end with a hyphen or contain two in a row | fix: use name: hyphen',
     '.agents/skills/late/SKILL.md:3 Frontmatter must start on line 1; Claude Code reads the whole file as skill content | fix: remove the blank lines above the opening ---',
     '.agents/skills/missing/SKILL.md:1 No name; the Agent Skills spec and Codex require one | fix: add name: missing',
-    '.agents/skills/other/SKILL.md:2 name "Different" may use only lowercase letters, digits, and hyphens',
-    '.agents/skills/spaced-out/SKILL.md:2 name "Spaced_Out " may use only lowercase letters, digits, and hyphens | fix: use name: spaced-out',
-    '.agents/skills/typo/SKILL.md:4 "dissable-model-invocation" is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it | fix: did you mean "disable-model-invocation"?',
-    '.agents/skills/typo/SKILL.md:5 "version" is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it',
-    '.agents/skills/upper/SKILL.md:2 name "Upper" may use only lowercase letters, digits, and hyphens | fix: use name: upper',
+    '.agents/skills/other/SKILL.md:2 Invalid name "Different". Use only lowercase letters, digits, and hyphens',
+    '.agents/skills/spaced-out/SKILL.md:2 Invalid name "Spaced_Out ". Use only lowercase letters, digits, and hyphens | fix: use name: spaced-out',
+    '.agents/skills/typo/SKILL.md:4 Unknown field "dissable-model-invocation". Claude Code ignores it and stricter tools reject it | fix: did you mean "disable-model-invocation"?',
+    '.agents/skills/typo/SKILL.md:5 Unknown field "version". Claude Code ignores it and stricter tools reject it',
+    '.agents/skills/upper/SKILL.md:2 Invalid name "Upper". Use only lowercase letters, digits, and hyphens | fix: use name: upper',
   ]);
 });
 

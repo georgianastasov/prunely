@@ -120,7 +120,7 @@ function checkName(
   if (!/^[a-z0-9-]+$/.test(value)) {
     return /^[\p{Ll}\p{Nd}-]+$/u.test(value)
       ? report('warning', id, `name ${quote(value)} has non-ASCII letters; some tools accept only a-z, 0-9, and hyphens`, line)
-      : report('warning', id, `name ${quote(value)} may use only lowercase letters, digits, and hyphens`, line, fix);
+      : report('warning', id, `Invalid name ${quote(value)}. Use only lowercase letters, digits, and hyphens`, line, fix);
   }
   if (/^-|-$|--/.test(value)) {
     return report('warning', id, `name ${quote(value)} must not start or end with a hyphen or contain two in a row`, line, fix);
@@ -167,7 +167,7 @@ function checkFieldNames(fields: Map<string, Field>, portable: boolean, report: 
       report(
         'warning',
         'skill/unknown-field',
-        `${quote(key)} is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it`,
+        `Unknown field ${quote(key)}. Claude Code ignores it and stricter tools reject it`,
         field.line,
         suggestion && `did you mean ${quote(suggestion)}?`,
       );

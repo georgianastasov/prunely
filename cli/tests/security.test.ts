@@ -143,12 +143,12 @@ test('targets outside the scan, behind symlinks, or relative to an unscanned pro
   symlinkSync(join(root, 'docs'), join(root, 'packages', 'app', 'linked'), 'junction');
 
   const full = scan(root);
-  assert.match(full.stdout, /packages\/app\/CLAUDE\.md:1 +warning +instructions\/missing-file +"\.\.\/\.\.\/gone\.md" does not exist\n/);
+  assert.match(full.stdout, /packages\/app\/CLAUDE\.md:1 {2}warning {2}instructions\/missing-file\n {2}"\.\.\/\.\.\/gone\.md" does not exist\.\n/);
   assert.equal(full.stdout.match(/instructions\//g)?.length, 1);
 
   const subdirectory = scan(root, 'packages/app');
   assert.equal(subdirectory.status, 0);
-  assert.match(subdirectory.stdout, /\nNo issues found\. No files changed\.\n$/);
+  assert.match(subdirectory.stdout, /\nNo issues found\.\nNo files changed\.\n$/);
 });
 
 test('error messages escape control characters too', () => {

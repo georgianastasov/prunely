@@ -1,4 +1,4 @@
-import { relative, sep } from 'node:path';
+import { isAbsolute, relative, sep } from 'node:path';
 import pc from 'picocolors';
 import type { Discovery } from './discover.js';
 import type { Finding } from './finding.js';
@@ -9,6 +9,8 @@ const locations = `Prunely looks for:
   CLAUDE.md, .claude/CLAUDE.md, and AGENTS.md in any directory`;
 
 const unsafeCharacters = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
+const width = 80;
+const separator = '─'.repeat(45);
 
 type Colors = ReturnType<typeof pc.createColors>;
 
@@ -20,15 +22,19 @@ export function colorEnabled(isTTY: boolean, env: NodeJS.ProcessEnv): boolean {
 
 export function formatReport(discovery: Discovery, cwd: string, findings: Finding[], color = false): string {
   const { root, files, skipped, symlinks } = discovery;
-  const show = (path: string) => display(path, cwd);
   const c = pc.createColors(color);
+  const show = (path: string) => display(path, cwd);
 
-  const lines = [files.length === 0 ? `${c.bold('Prunely')} — nothing to scan in ${show(root)}` : header(files, c)];
+  const lines =
+    files.length === 0
+      ? [`${c.bold('Prunely')} — nothing to scan in ${show(root)}`]
+      : [`${c.bold('Prunely')} — ${count(files.length, 'file')} scanned`, families(files)];
   if (skipped.length > 0) lines.push(`Skipped: ${skipped.map((path) => `${show(path)}/`).join(', ')}`);
   if (symlinks.length > 0) lines.push(`Symlinks not followed: ${symlinks.map(show).join(', ')}`);
-  if (files.length === 0) lines.push(locations);
-  if (findings.length > 0) lines.push('', ...formatFindings(findings, cwd, c));
-  lines.push('', summary(files.length, findings, c));
+
+  if (files.length === 0) lines.push(locations, '', 'No files changed.');
+  else if (findings.length === 0) lines.push('', c.green('No issues found.'), 'No files changed.');
+  else lines.push('', ...formatFindings(findings, show, c), '', separator, summary(findings, c), 'No files changed.');
   return `${lines.join('\n')}\n`;
 }
 
@@ -36,10 +42,10 @@ export function exitCode(findings: Finding[]): number {
   return findings.some((finding) => finding.label === 'error') ? 1 : 0;
 }
 
-function formatFindings(findings: Finding[], cwd: string, c: Colors): string[] {
+function formatFindings(findings: Finding[], show: (path: string) => string, c: Colors): string[] {
   const rows = findings
     .map((finding) => ({
-      path: display(finding.path, cwd),
+      path: show(finding.path),
       line: finding.line ?? 0,
       label: finding.label,
       id: finding.id,
@@ -55,38 +61,54 @@ function formatFindings(findings: Finding[], cwd: string, c: Colors): string[] {
         compare(a.message, b.message),
     );
 
-  const location = (row: (typeof rows)[number]) => (row.line > 0 ? `${row.path}:${row.line}` : row.path);
-  const locationWidth = Math.max(...rows.map((row) => location(row).length));
-  const idWidth = Math.max(...rows.map((row) => row.id.length));
-  const label = (text: string) => (text === 'error' ? c.red(text) : c.yellow(text)) + ' '.repeat(7 - text.length);
-  return rows.flatMap((row) => [
-    [location(row).padEnd(locationWidth), label(row.label), row.id.padEnd(idWidth), row.message].join('  '),
-    ...(row.fix === undefined ? [] : [`  ${c.cyan('fix:')} ${row.fix}`]),
+  return rows.flatMap((row, index) => [
+    ...(index > 0 ? [''] : []),
+    `${row.line > 0 ? `${row.path}:${row.line}` : row.path}  ${row.label === 'error' ? c.red(row.label) : c.yellow(row.label)}  ${row.id}`,
+    ...wrap(/[.?!]$/.test(row.message) ? row.message : `${row.message}.`, '  ', '  '),
+    ...(row.fix === undefined
+      ? []
+      : wrap(row.fix, '  fix: ', '       ').map((line, i) => (i === 0 ? `  ${c.cyan('fix:')}${line.slice(6)}` : line))),
   ]);
 }
 
-function header(files: Discovery['files'], c: Colors): string {
-  const families = [
-    count(files.filter((file) => file.family === 'skill').length, 'skill'),
-    count(files.filter((file) => file.family === 'agent').length, 'agent'),
-    count(files.filter((file) => file.family === 'instructions').length, 'instruction file'),
-  ].filter((part) => !part.startsWith('0 '));
-  return `${c.bold('Prunely')} — scanned ${count(files.length, 'file')}: ${families.join(', ')}`;
+function wrap(text: string, first: string, rest: string): string[] {
+  const lines: string[] = [];
+  let line = first;
+  let start = true;
+  for (const word of text.split(' ')) {
+    if (!start && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = rest + word;
+    } else {
+      line += start ? word : ` ${word}`;
+    }
+    start = false;
+  }
+  return [...lines, line];
 }
 
-function summary(fileCount: number, findings: Finding[], c: Colors): string {
-  if (findings.length > 0) {
-    const errors = findings.filter((finding) => finding.label === 'error').length;
-    const warnings = findings.length - errors;
-    const labels = [errors > 0 ? c.red(count(errors, 'error')) : '', warnings > 0 ? c.yellow(count(warnings, 'warning')) : ''];
-    const affected = new Set(findings.map((finding) => finding.path)).size;
-    return `${labels.filter(Boolean).join(', ')} in ${count(affected, 'file')}. No files changed.`;
-  }
-  return fileCount === 0 ? 'No files changed.' : `${c.green('No issues found.')} No files changed.`;
+function families(files: Discovery['files']): string {
+  return [
+    count(files.filter((file) => file.family === 'skill').length, 'skill'),
+    count(files.filter((file) => file.family === 'agent').length, 'agent'),
+    count(files.filter((file) => file.family === 'instructions').length, 'instruction'),
+  ]
+    .filter((part) => !part.startsWith('0 '))
+    .join(' · ');
+}
+
+function summary(findings: Finding[], c: Colors): string {
+  const errors = findings.filter((finding) => finding.label === 'error').length;
+  const warnings = findings.length - errors;
+  const labels = [errors > 0 ? c.red(count(errors, 'error')) : '', warnings > 0 ? c.yellow(count(warnings, 'warning')) : ''];
+  const affected = new Set(findings.map((finding) => finding.path)).size;
+  return `${labels.filter(Boolean).join(', ')} in ${count(affected, 'file')}`;
 }
 
 export function display(path: string, cwd: string): string {
-  return sanitize(relative(cwd, path).split(sep).join('/') || '.');
+  const inside = relative(cwd, path);
+  const outside = inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside);
+  return sanitize((outside ? path : inside || '.').split(sep).join('/'));
 }
 
 export function sanitize(text: string): string {

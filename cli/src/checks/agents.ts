@@ -138,7 +138,7 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
       report(
         'warning',
         'agent/unknown-field',
-        `${quote(key)} is not a documented subagent field, so Claude Code ignores it${allTools ? ' and the agent can use every tool' : ''}`,
+        `Unknown field ${quote(key)}. Claude Code ignores it${allTools ? ', so the agent can use every tool' : ''}`,
         field.line,
         suggestion && `did you mean ${quote(suggestion)}?`,
       );

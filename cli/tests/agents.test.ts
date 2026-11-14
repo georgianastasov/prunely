@@ -122,10 +122,10 @@ test('field typos and undocumented values name the value and suggest a fix only 
     .map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line} ${f.message}${f.fix ? ` | fix: ${f.fix}` : ''}`)
     .sort();
   assert.deepEqual(lines, [
-    '.claude/agents/scoped.md:4 "tool" is not a documented subagent field, so Claude Code ignores it | fix: did you mean "tools"?',
-    '.claude/agents/typo.md:4 "tool" is not a documented subagent field, so Claude Code ignores it and the agent can use every tool | fix: did you mean "tools"?',
-    '.claude/agents/typo.md:5 "disallowed-tools" is not a documented subagent field, so Claude Code ignores it | fix: did you mean "disallowedTools"?',
-    '.claude/agents/typo.md:6 "version" is not a documented subagent field, so Claude Code ignores it',
+    '.claude/agents/scoped.md:4 Unknown field "tool". Claude Code ignores it | fix: did you mean "tools"?',
+    '.claude/agents/typo.md:4 Unknown field "tool". Claude Code ignores it, so the agent can use every tool | fix: did you mean "tools"?',
+    '.claude/agents/typo.md:5 Unknown field "disallowed-tools". Claude Code ignores it | fix: did you mean "disallowedTools"?',
+    '.claude/agents/typo.md:6 Unknown field "version". Claude Code ignores it',
     '.claude/agents/values.md:4 permissionMode "yolo" is not a documented value | fix: use one of default, acceptEdits, auto, dontAsk, bypassPermissions, plan, manual',
     '.claude/agents/values.md:5 memory "Project" is not a documented value | fix: did you mean "project"?',
     '.claude/agents/values.md:6 effort "3" is not a documented value | fix: use one of low, medium, high, xhigh, max',

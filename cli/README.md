@@ -24,27 +24,41 @@ There are no other commands, flags, or configuration files. A mistyped command o
 ## Output
 
 ```text
-Prunely — scanned 4 files: 1 skill, 1 agent, 2 instruction files
+Prunely — 4 files scanned
+1 skill · 1 agent · 2 instructions
 Skipped: .git/
 
-.claude/agents/reviewer.md:1   error    agent/description              No description; Claude Code skips this agent
-.claude/agents/reviewer.md:3   warning  agent/unknown-field            "tool" is not a documented subagent field, so Claude Code ignores it and the agent can use every tool
-  fix: did you mean "tools"?
-.claude/skills/pdf/SKILL.md:2  warning  skill/name                     name "PDF" may use only lowercase letters, digits, and hyphens
-  fix: use name: pdf
-.claude/skills/pdf/SKILL.md:5  warning  skill/missing-file             "forms.md" does not exist in the skill folder
-AGENTS.md                      warning  instructions/agents-md-unread  By default, Claude Code reads "CLAUDE.md" instead of this file
-  fix: add @AGENTS.md to "CLAUDE.md"
-CLAUDE.md:2                    warning  instructions/import            Import "docs/conventions.md" does not exist, so nothing is imported
+.claude/agents/reviewer.md:1  error  agent/description
+  No description; Claude Code skips this agent.
 
-1 error, 5 warnings in 4 files. No files changed.
+.claude/agents/reviewer.md:3  warning  agent/unknown-field
+  Unknown field "tool". Claude Code ignores it, so the agent can use every tool.
+  fix: did you mean "tools"?
+
+.claude/skills/pdf/SKILL.md:2  warning  skill/name
+  Invalid name "PDF". Use only lowercase letters, digits, and hyphens.
+  fix: use name: pdf
+
+.claude/skills/pdf/SKILL.md:5  warning  skill/missing-file
+  "forms.md" does not exist in the skill folder.
+
+AGENTS.md  warning  instructions/agents-md-unread
+  By default, Claude Code reads "CLAUDE.md" instead of this file.
+  fix: add @AGENTS.md to "CLAUDE.md"
+
+CLAUDE.md:2  warning  instructions/import
+  Import "docs/conventions.md" does not exist, so nothing is imported.
+
+─────────────────────────────────────────────
+1 error, 5 warnings in 4 files
+No files changed.
 ```
 
-A clean scan ends with `No issues found. No files changed.`
+A clean scan ends with `No issues found.` and `No files changed.`, with no separator.
 
 On a terminal, `error` is red, `warning` is yellow, `fix:` is cyan, `No issues found.` is green, and the header's `Prunely` is bold; everything else keeps your terminal's default color. Output that is piped, redirected to a file, or written to a CI log is plain text. Set `NO_COLOR` to turn colors off, or `FORCE_COLOR` (any value except `0` or `false`) to keep them in a pipe. With colors removed, the text is identical.
 
-Each finding gives the file and line, a label, a check ID, and what is wrong and why. When one correction is certain, an indented `fix:` line below the finding says what to change. Errors come first, then warnings, each sorted by path, line, and check ID. The first line counts the scanned files by family, and the last line counts findings and the files they are in. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
+Each finding starts with the file and line, a label, and a check ID, followed by an indented line that says what is wrong and why. When one correction is certain, an indented `fix:` line says what to change. Long lines wrap at 80 columns. Errors come first, then warnings, each sorted by path, line, and check ID. The header counts the scanned files by family, and the summary counts findings and the files they are in. Paths are relative to the working directory, so terminals and editors can open them, or absolute when a file is outside it; they use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
 
 | Label | Meaning |
 |---|---|
