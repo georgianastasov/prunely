@@ -53,7 +53,7 @@ test('scan defaults to the current directory and reports skipped directories', (
   const root = tree({ 'CLAUDE.md': '# Project\n', '.claude/agents/a.md': '', 'node_modules/pkg/CLAUDE.md': '' });
   const result = run(['scan'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNo issues found. No files changed.\n');
+  assert.equal(result.stdout, 'Prunely — scanned 2 files: 1 agent, 1 instruction file\nSkipped: node_modules/\n\nNo issues found. No files changed.\n');
   assert.equal(result.stderr, '');
 });
 
@@ -68,7 +68,7 @@ test('scan accepts a single file', () => {
   const root = tree({ 'pkg/AGENTS.md': '# Rules\n' });
   const result = run(['scan', 'pkg/AGENTS.md'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n');
+  assert.equal(result.stdout, 'Prunely — scanned 1 file: 1 instruction file\n\nNo issues found. No files changed.\n');
 });
 
 const goodSkill = '---\nname: good\ndescription: Checks things. Use when asked to check.\n---\n# Good\n';
@@ -84,14 +84,14 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
   assert.equal(
     result.stdout,
     [
-      'Prunely — scanned 3 files',
+      'Prunely — scanned 3 files: 2 skills, 1 instruction file',
       '',
       '.agents/skills/bad/SKILL.md:1  error    skill/description   No description; agents use it to decide when to load the skill',
       '.agents/skills/bad/SKILL.md:2  warning  skill/name          name "Bad" may use only lowercase letters, digits, and hyphens',
       '  fix: use name: bad',
       '.agents/skills/bad/SKILL.md:4  warning  skill/missing-file  "missing.md" does not exist in the skill folder',
       '',
-      '1 error, 2 warnings. No files changed.',
+      '1 error, 2 warnings in 1 file. No files changed.',
       '',
     ].join('\n'),
   );
@@ -101,7 +101,7 @@ test('scan reports skill findings deterministically and exits 1 on errors', () =
 test('scan of clean skills says no issues were found and exits 0', () => {
   const result = run(['scan'], tree({ '.claude/skills/good/SKILL.md': goodSkill }));
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n');
+  assert.equal(result.stdout, 'Prunely — scanned 1 file: 1 skill\n\nNo issues found. No files changed.\n');
 });
 
 test('scan checks skills, agents, and instruction files together', () => {
@@ -119,7 +119,7 @@ test('scan checks skills, agents, and instruction files together', () => {
   assert.equal(
     result.stdout,
     [
-      'Prunely — scanned 4 files',
+      'Prunely — scanned 4 files: 1 skill, 1 agent, 2 instruction files',
       'Skipped: .git/',
       '',
       row('.claude/agents/reviewer.md:1', 'error', 'agent/description', 'No description; Claude Code skips this agent'),
@@ -127,7 +127,7 @@ test('scan checks skills, agents, and instruction files together', () => {
       '  fix: add @AGENTS.md to "CLAUDE.md"',
       row('CLAUDE.md:2', 'warning', 'instructions/missing-file', '"docs/setup.md" does not exist'),
       '',
-      '1 error, 2 warnings. No files changed.',
+      '1 error, 2 warnings in 3 files. No files changed.',
       '',
     ].join('\n'),
   );

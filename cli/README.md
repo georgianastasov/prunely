@@ -24,7 +24,7 @@ There are no other commands, flags, or configuration files.
 ## Output
 
 ```text
-Prunely — scanned 4 files
+Prunely — scanned 4 files: 1 skill, 1 agent, 2 instruction files
 Skipped: .git/
 
 .claude/agents/reviewer.md:1   error    agent/description              No description; Claude Code skips this agent
@@ -37,12 +37,12 @@ AGENTS.md                      warning  instructions/agents-md-unread  By defaul
   fix: add @AGENTS.md to "CLAUDE.md"
 CLAUDE.md:2                    warning  instructions/import            Import "docs/conventions.md" does not exist, so nothing is imported
 
-1 error, 5 warnings. No files changed.
+1 error, 5 warnings in 4 files. No files changed.
 ```
 
 A clean scan ends with `No issues found. No files changed.`
 
-Each finding gives the file and line, a label, a check ID, and what is wrong and why. When one correction is certain, an indented `fix:` line below the finding says what to change. Findings are sorted by path, line, and check ID. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
+Each finding gives the file and line, a label, a check ID, and what is wrong and why. When one correction is certain, an indented `fix:` line below the finding says what to change. Errors come first, then warnings, each sorted by path, line, and check ID. The first line counts the scanned files by family, and the last line counts findings and the files they are in. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
 
 | Label | Meaning |
 |---|---|

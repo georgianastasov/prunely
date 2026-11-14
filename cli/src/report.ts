@@ -13,9 +13,7 @@ export function formatReport(discovery: Discovery, cwd: string, findings: Findin
   const { root, files, skipped, symlinks } = discovery;
   const show = (path: string) => display(path, cwd);
 
-  const lines = [
-    files.length === 0 ? `Prunely — nothing to scan in ${show(root)}` : `Prunely — scanned ${count(files.length, 'file')}`,
-  ];
+  const lines = [files.length === 0 ? `Prunely — nothing to scan in ${show(root)}` : header(files)];
   if (skipped.length > 0) lines.push(`Skipped: ${skipped.map((path) => `${show(path)}/`).join(', ')}`);
   if (symlinks.length > 0) lines.push(`Symlinks not followed: ${symlinks.map(show).join(', ')}`);
   if (files.length === 0) lines.push(locations);
@@ -40,7 +38,11 @@ function formatFindings(findings: Finding[], cwd: string): string[] {
     }))
     .sort(
       (a, b) =>
-        compare(a.path, b.path) || a.line - b.line || compare(a.id, b.id) || compare(a.message, b.message),
+        Number(b.label === 'error') - Number(a.label === 'error') ||
+        compare(a.path, b.path) ||
+        a.line - b.line ||
+        compare(a.id, b.id) ||
+        compare(a.message, b.message),
     );
 
   const location = (row: (typeof rows)[number]) => (row.line > 0 ? `${row.path}:${row.line}` : row.path);
@@ -52,10 +54,21 @@ function formatFindings(findings: Finding[], cwd: string): string[] {
   ]);
 }
 
+function header(files: Discovery['files']): string {
+  const families = [
+    count(files.filter((file) => file.family === 'skill').length, 'skill'),
+    count(files.filter((file) => file.family === 'agent').length, 'agent'),
+    count(files.filter((file) => file.family === 'instructions').length, 'instruction file'),
+  ].filter((part) => !part.startsWith('0 '));
+  return `Prunely — scanned ${count(files.length, 'file')}: ${families.join(', ')}`;
+}
+
 function summary(fileCount: number, findings: Finding[]): string {
   if (findings.length > 0) {
     const errors = findings.filter((finding) => finding.label === 'error').length;
-    return `${count(errors, 'error')}, ${count(findings.length - errors, 'warning')}. No files changed.`;
+    const labels = [count(errors, 'error'), count(findings.length - errors, 'warning')].filter((part) => !part.startsWith('0 '));
+    const affected = new Set(findings.map((finding) => finding.path)).size;
+    return `${labels.join(', ')} in ${count(affected, 'file')}. No files changed.`;
   }
   return fileCount === 0 ? 'No files changed.' : 'No issues found. No files changed.';
 }

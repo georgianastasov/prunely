@@ -23,62 +23,88 @@ function finding(path: string, label: Label, id: string, message: string, line?:
   return { path: at(path), line, label, id, message };
 }
 
-test('sorts findings by path, line, ID, and message, aligns columns, and counts labels', () => {
+test('lists errors first, then warnings, each sorted by path, line, ID, and message, and counts affected files', () => {
   const findings = [
     finding('b/CLAUDE.md', 'warning', 'instructions/length', 'Too long', 3),
+    finding('b/CLAUDE.md', 'error', 'instructions/file-size', 'Over 4 MiB', 1),
     finding('CLAUDE.md', 'error', 'instructions/file-size', 'Over 4 MiB', 42),
     finding('CLAUDE.md', 'warning', 'instructions/import', 'B import', 7),
     finding('CLAUDE.md', 'warning', 'instructions/import', 'A import', 7),
     finding('CLAUDE.md', 'warning', 'instructions/empty', 'Empty'),
   ];
-  assert.equal(
-    formatReport(discovery(['CLAUDE.md', 'b/CLAUDE.md']), cwd, findings),
-    [
-      'Prunely — scanned 2 files',
-      '',
-      'CLAUDE.md      warning  instructions/empty      Empty',
-      'CLAUDE.md:7    warning  instructions/import     A import',
-      'CLAUDE.md:7    warning  instructions/import     B import',
-      'CLAUDE.md:42   error    instructions/file-size  Over 4 MiB',
-      'b/CLAUDE.md:3  warning  instructions/length     Too long',
-      '',
-      '1 error, 4 warnings. No files changed.',
-      '',
-    ].join('\n'),
-  );
+  const expected = [
+    'Prunely — scanned 3 files: 3 instruction files',
+    '',
+    'CLAUDE.md:42   error    instructions/file-size  Over 4 MiB',
+    'b/CLAUDE.md:1  error    instructions/file-size  Over 4 MiB',
+    'CLAUDE.md      warning  instructions/empty      Empty',
+    'CLAUDE.md:7    warning  instructions/import     A import',
+    'CLAUDE.md:7    warning  instructions/import     B import',
+    'b/CLAUDE.md:3  warning  instructions/length     Too long',
+    '',
+    '2 errors, 4 warnings in 2 files. No files changed.',
+    '',
+  ].join('\n');
+  const scanned = discovery(['CLAUDE.md', 'b/CLAUDE.md', 'c/CLAUDE.md']);
+  assert.equal(formatReport(scanned, cwd, findings), expected);
+  assert.equal(formatReport(scanned, cwd, [...findings].reverse()), expected);
   assert.equal(exitCode(findings), 1);
 });
 
-test('prints a fix on its own indented line under its finding, escaped like messages', () => {
+test('keeps each fix line under its own finding when errors move ahead of warnings', () => {
   const findings = [
-    { ...finding('CLAUDE.md', 'warning', 'instructions/import', 'Missing import', 2), fix: 'add @a\u001bb.md' },
-    finding('CLAUDE.md', 'warning', 'instructions/length', 'Too long', 9),
+    { ...finding('a/CLAUDE.md', 'warning', 'instructions/import', 'Missing import', 2), fix: 'add @a\u001bb.md' },
+    { ...finding('b/CLAUDE.md', 'error', 'instructions/file-size', 'Over 4 MiB', 1), fix: 'split the file' },
+    finding('b/CLAUDE.md', 'warning', 'instructions/length', 'Too long', 9),
   ];
   assert.equal(
-    formatReport(discovery(['CLAUDE.md']), cwd, findings),
+    formatReport(discovery(['a/CLAUDE.md', 'b/CLAUDE.md']), cwd, findings),
     [
-      'Prunely — scanned 1 file',
+      'Prunely — scanned 2 files: 2 instruction files',
       '',
-      'CLAUDE.md:2  warning  instructions/import  Missing import',
+      'b/CLAUDE.md:1  error    instructions/file-size  Over 4 MiB',
+      '  fix: split the file',
+      'a/CLAUDE.md:2  warning  instructions/import     Missing import',
       '  fix: add @a\\u001bb.md',
-      'CLAUDE.md:9  warning  instructions/length  Too long',
+      'b/CLAUDE.md:9  warning  instructions/length     Too long',
       '',
-      '0 errors, 2 warnings. No files changed.',
+      '1 error, 2 warnings in 2 files. No files changed.',
       '',
     ].join('\n'),
   );
 });
 
-test('warnings alone exit 0 and singular counts read naturally', () => {
-  const warnings = [finding('CLAUDE.md', 'warning', 'instructions/length', 'Too long', 1)];
-  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, warnings), /\n0 errors, 1 warning\. No files changed\.\n$/);
+test('summaries leave out zero counts, read naturally in the singular, and warnings alone exit 0', () => {
+  const warnings = [
+    finding('CLAUDE.md', 'warning', 'instructions/length', 'Too long', 1),
+    finding('CLAUDE.md', 'warning', 'instructions/import', 'Missing', 2),
+  ];
+  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, warnings), /\n\n2 warnings in 1 file\. No files changed\.\n$/);
+  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, warnings.slice(0, 1)), /\n\n1 warning in 1 file\. No files changed\.\n$/);
   assert.equal(exitCode(warnings), 0);
+
+  const error = [finding('CLAUDE.md', 'error', 'instructions/file-size', 'Over 4 MiB')];
+  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, error), /\n\n1 error in 1 file\. No files changed\.\n$/);
+  assert.equal(exitCode(error), 1);
+});
+
+test('the header counts the discovered files by family and leaves out empty families', () => {
+  const files: DiscoveredFile[] = [
+    { family: 'skill', path: at('.claude', 'skills', 'a', 'SKILL.md'), location: '.claude', nearMiss: false },
+    { family: 'skill', path: at('.agents', 'skills', 'b', 'skill.md'), location: '.agents', nearMiss: true },
+    { family: 'agent', path: at('.claude', 'agents', 'a.md'), location: '.claude' },
+    { family: 'instructions', path: at('CLAUDE.md'), nearMiss: false },
+  ];
+  const header = (scanned: DiscoveredFile[]) => formatReport({ ...discovery([]), files: scanned }, cwd, []).split('\n')[0];
+  assert.equal(header(files), 'Prunely — scanned 4 files: 2 skills, 1 agent, 1 instruction file');
+  assert.equal(header(files.slice(2, 3)), 'Prunely — scanned 1 file: 1 agent');
+  assert.equal(header(files.slice(0, 2)), 'Prunely — scanned 2 files: 2 skills');
 });
 
 test('a clean scan says no issues were found and exits 0', () => {
   assert.equal(
     formatReport(discovery(['CLAUDE.md']), cwd, []),
-    'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n',
+    'Prunely — scanned 1 file: 1 instruction file\n\nNo issues found. No files changed.\n',
   );
   assert.equal(exitCode([]), 0);
 });
