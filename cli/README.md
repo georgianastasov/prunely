@@ -1,0 +1,152 @@
+# Prunely 
+
+Deterministic, read-only checks for the files that instruct AI coding agents: Agent Skills, Claude Code subagent definitions, and `CLAUDE.md` and `AGENTS.md` instruction files.
+
+The CLI reports only facts it can verify from the files. It needs no AI model, API key, network access, or configuration, it never changes a file, and it behaves the same in a terminal and in CI.
+
+[Prunely](https://github.com/georgianastasov/prunely) also offers an AI Auditing Toolkit: skills and agents for Claude Code and Codex that review what code cannot judge. The two are independent, and neither needs the other. See [What the CLI does not check](#what-the-cli-does-not-check).
+
+## Requirements
+
+Node.js 22 or later.
+
+## Usage
+
+```bash
+npx prunely scan            # scan the current directory
+npx prunely scan path/to    # scan a directory or a single file
+npx prunely --help
+npx prunely --version
+```
+
+There are no other commands, flags, or configuration files.
+
+## Output
+
+```text
+Prunely — scanned 4 files
+Skipped: .git/
+
+.claude/agents/reviewer.md:1   error    agent/description              No description; Claude Code skips this agent
+.claude/agents/reviewer.md:3   warning  agent/unknown-field            "tool" is not a documented subagent field, so Claude Code ignores it
+.claude/skills/pdf/SKILL.md:2  warning  skill/name                     name "PDF" may use only lowercase letters, digits, and hyphens
+.claude/skills/pdf/SKILL.md:5  warning  skill/missing-file             "forms.md" does not exist in the skill folder
+AGENTS.md                      warning  instructions/agents-md-unread  By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md
+CLAUDE.md:2                    warning  instructions/import            Import "docs/conventions.md" does not exist, so nothing is imported
+
+1 error, 5 warnings. No files changed.
+```
+
+A clean scan ends with `No issues found. No files changed.`
+
+Each finding gives the file and line, a label, a check ID, and what is wrong and why. Findings are sorted by path, line, and check ID. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
+
+| Label | Meaning |
+|---|---|
+| `error` | Verified: the platform will not load the file, or will misbehave |
+| `warning` | Verified: it breaks a documented requirement without a documented failure, goes against a documented recommendation, or is a likely mistake |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No errors (warnings may be present), or nothing to scan |
+| `1` | At least one error |
+| `2` | Prunely could not run: bad arguments, a path that does not exist, or an unreadable file |
+
+## What it scans
+
+| Family | Recognized locations |
+|---|---|
+| Skills | `skills/<name>/SKILL.md` under `.claude/`, `.agents/`, or a plugin root |
+| Subagents | `.claude/agents/**/*.md`, and `agents/**/*.md` under a Claude Code plugin root |
+| Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md` in any folder |
+
+- A plugin root is a folder with a Claude Code manifest (`.claude-plugin/plugin.json`), a portable manifest (`plugin.json`), or both. A manifest counts only if it is a JSON object with a non-empty `name`.
+- Near-miss names such as `skill.md`, `claude.md`, `AGENT.md`, and `AGENTS.local.md` are picked up so they can be reported.
+- The scan never leaves the given path and never follows symlinks. It skips `.git` and `node_modules`, and lists skipped folders and symlinks in the output. A path you give on the command line is always scanned.
+- Other Markdown files are not scanned.
+
+## Checks
+
+27 checks: 11 for skills, 8 for subagents, and 8 for instruction files.
+
+### Skills
+
+The label depends on which clients read the skill:
+
+- **Claude Code:** `.claude/skills/`, and plugins with only a Claude Code manifest.
+- **Portable** (the Agent Skills specification and Codex): `.agents/skills/`, and plugins with only a portable manifest.
+- Plugins with both manifests are checked against both columns, and the stricter label applies.
+
+| ID | Claude Code | Portable | Reports |
+|---|---|---|---|
+| `skill/file-name` | error | error | The file is named `skill.md`, `Skill.md`, or similar, and the folder has no exact `SKILL.md` |
+| `skill/frontmatter` | error | error | No frontmatter, `---` not on line 1, no closing `---`, YAML that does not parse, or frontmatter that is not key–value fields |
+| `skill/frontmatter` | warning | warning | A value with an unquoted `: `, which Claude Code and lenient parsers accept and strict YAML parsers reject |
+| `skill/name` | — | error | `name` missing or empty |
+| `skill/name` | error | — | `name` with a character Claude Code refuses: control, zero-width, private-use, or direction-changing characters, irregular spaces, `<`, or `>` |
+| `skill/name` | warning | warning | `name` not a string, over 64 characters, with characters other than `a-z`, `0-9`, and `-`, or with a leading, trailing, or doubled hyphen |
+| `skill/name-mismatch` | warning | warning | `name` differs from the folder name |
+| `skill/description` | error | error | `description` missing or empty |
+| `skill/description` | warning | warning | `description` over 1,024 characters |
+| `skill/field-value` | warning | warning | `compatibility` not 1 to 500 characters, or `metadata` not a mapping |
+| `skill/field-value` | — | warning | `allowed-tools` not a space-separated string |
+| `skill/unknown-field` | warning | warning | A key that is neither an Agent Skills field nor a Claude Code field, so it is ignored (often a typo) |
+| `skill/non-portable-field` | — | warning | A Claude Code-only key, such as `disable-model-invocation` |
+| `skill/length` | warning | warning | `SKILL.md` is 500 lines or longer |
+| `skill/missing-file` | warning | warning | A link to a file that does not exist in the skill folder |
+| `skill/reference-path` | warning | warning | A link with backslashes, an absolute path, or `../` that leaves the skill folder |
+
+### Subagents
+
+These are Claude Code checks. Plugin agents are agents under a Claude Code manifest, including plugins that also have a portable one.
+
+| ID | Project | Plugin | Reports |
+|---|---|---|---|
+| `agent/frontmatter` | error | error | YAML that does not parse, no closing `---`, or frontmatter that is not key–value fields. A project agent is skipped; a plugin agent loads with every field ignored, including `tools` |
+| `agent/frontmatter` | error | warning | `---` not on line 1 |
+| `agent/frontmatter` | — | warning | No frontmatter. Claude Code still loads the file as an agent named after the file |
+| `agent/name` | error | — | No `name` although other agent fields are set, so Claude Code treats the file as documentation |
+| `agent/name` | error | warning | `name` empty or not a string, over 256 characters, containing `:`, or starting with `-` |
+| `agent/description` | error | warning | `description` missing or empty |
+| `agent/field-value` | warning | warning | `tools` or `disallowedTools` not a comma-separated string or list; `permissionMode`, `memory`, `effort`, or `isolation` outside its documented values; `autoCompactWindow` not a whole number from 100000 to 1000000 |
+| `agent/unknown-field` | warning | warning | A key that is not a documented subagent field, so it is ignored. A misspelled `tools` leaves every tool available |
+| `agent/plugin-ignored-field` | — | warning | `permissionMode`, `hooks`, `mcpServers`, or `initialPrompt`, which plugin agents ignore |
+| `agent/duplicate-name` | error | warning | The same `name` twice in one `.claude/agents/` tree or one plugin agents folder. Claude Code loads only one of them |
+| `agent/disallowed-tools` | warning | warning | A `disallowedTools` entry with a specifier, such as `Bash(git push *)`, which removes the whole tool |
+
+A project file with no frontmatter, or with frontmatter but no agent fields, is documentation and is not checked. `model` and `color` are not validated.
+
+### Instruction files
+
+| ID | Label | Reports |
+|---|---|---|
+| `instructions/file-name` | warning | A case variant such as `claude.md` or `Agents.md`, or `AGENT.md`, when the correctly named file is not beside it. `AGENTS.local.md` always, because neither Claude Code nor Codex reads it |
+| `instructions/agents-md-unread` | warning | An `AGENTS.md` with a non-empty `CLAUDE.md` or `.claude/CLAUDE.md` in its folder or above, so by default Claude Code reads that instead. Not reported when one of those imports it within four hops, has identical content, or is a symlink |
+| `instructions/codex-size` | warning | The `AGENTS.md` at which the files from the scan root down first pass Codex's default 32 KiB limit |
+| `instructions/file-size` | error | A file over 4 MiB, which Claude Code skips entirely |
+| `instructions/empty` | warning | Only whitespace, or for `CLAUDE.md` only HTML comments, which Claude Code strips |
+| `instructions/import` | warning | A path-like `@` import outside code that is quoted or does not exist relative to the importing file. `@types/node`, `@alice`, `@Component`, and email addresses are not imports |
+| `instructions/missing-file` | warning | A Markdown link to a file that exists neither relative to the file nor relative to the project root |
+| `instructions/length` | warning | `CLAUDE.md` over 200 lines, not counting HTML comment blocks |
+
+## What the CLI does not check
+
+The CLI reports only what code can verify. A clean result means the files are structurally sound, not that they are effective or safe.
+
+Judgment belongs to Prunely's AI auditors, which run inside Claude Code or Codex and change files only after you approve each edit. They review what the CLI cannot: whether a description says when to use a skill or agent, whether instructions are clear, current, and consistent, guidance repeated across files, tool access that does not fit the job, and text that tries to manipulate the agent. They also apply verified checks the CLI leaves out, such as credentials in files, `permissionMode: bypassPermissions`, imports nested more than four deep, and Claude Code-only features in portable skills.
+
+## Limitations
+
+- **Project root.** Root-relative links such as `docs/setup.md`, and unread `AGENTS.md` files, are judged against the project root: the nearest folder with `.git` inside the scan, or otherwise the scan root. When you scan a folder below your working directory, as in `prunely scan packages/app`, the project root may lie outside the scan, so only explicitly relative links (`./`, `../`) are checked and unread `AGENTS.md` files are not reported. Running `prunely scan` inside a subfolder of a Git repository, when that subfolder has no `.git` of its own, treats the subfolder as the project root, so links written relative to the repository root can be reported as missing.
+- **Conservative Markdown parsing.** Only inline links and images are read. Reference-style links, code spans that cross lines, and links in list items indented four spaces after a blank line are missed. Anything inside code is ignored.
+- **Unverifiable targets are skipped.** Links and imports that point outside the scan, into `.git` or `node_modules`, through a symlink, or to files that are usually absent from a checkout (`.env`, `dist/`, `build/`, `out/`, `coverage/`) are never reported. Scanning a single file checks only that file.
+- **Codex size is a lower bound.** `AGENTS.override.md`, fallback file names, and your global `AGENTS.md` are not counted.
+- **Platform facts change.** Field lists, values, and limits follow the Claude Code and Codex documentation as of November 2026.
+
+## Safety
+
+Audited files are treated as data. The CLI only reads files: it never writes, runs commands, uses the network, or follows symlinks, and nothing written in a file changes what it does. Findings quote at most a short fragment of a file.
+
+## License
+
+[MIT](LICENSE)

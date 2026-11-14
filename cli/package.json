@@ -1,7 +1,29 @@
 {
   "name": "prunely",
   "version": "0.1.0",
-  "description": "Deterministic audits for AI coding-agent skills, subagent definitions, and instruction files (CLAUDE.md, AGENTS.md).",
+  "description": "Deterministic, read-only checks for AI coding-agent skills, subagent definitions, and instruction files (CLAUDE.md, AGENTS.md).",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "agent-skills",
+    "subagents",
+    "claude-md",
+    "agents-md",
+    "lint",
+    "audit",
+    "cli"
+  ],
+  "homepage": "https://github.com/georgianastasov/prunely/tree/main/cli#readme",
+  "bugs": {
+    "url": "https://github.com/georgianastasov/prunely/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/georgianastasov/prunely.git",
+    "directory": "cli"
+  },
+  "license": "MIT",
+  "author": "Georgi Anastasov",
   "type": "module",
   "bin": {
     "prunely": "dist/src/cli.js"
@@ -14,6 +36,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "prepack": "tsc",
     "test": "tsc && node --test \"dist/tests/**/*.test.js\""
   },
   "dependencies": {
