@@ -1,0 +1,115 @@
+# Prunely
+
+Prunely audits the files that instruct AI coding agents: Agent Skills, Claude Code subagents, and `CLAUDE.md` / `AGENTS.md` instruction files. It reports real problems with evidence and changes nothing unless you approve the edit.
+
+These files are easy to write and easy to get subtly wrong. A misspelled frontmatter field is silently ignored. A broken link points the agent at nothing. An `AGENTS.md` sits next to a `CLAUDE.md` and Claude Code never reads it. Nothing fails loudly, so the agent simply behaves differently than you intended. Prunely finds these problems and suggests the smallest correction.
+
+> **Status:** v0.1.0 is in development and has not been published. The CLI and the AI Toolkit run from this repository; npm and marketplace installs are not available yet.
+
+## What it checks
+
+| Family | Files |
+|---|---|
+| Skills | `SKILL.md` in `.claude/skills/<name>/`, `.agents/skills/<name>/`, or a plugin's `skills/<name>/` |
+| Agents | Claude Code subagents in `.claude/agents/`, or a plugin's `agents/` |
+| Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md`, in any folder |
+
+Other Markdown files are ignored.
+
+## Two ways to use it
+
+The repository contains two independent tools. Neither needs the other.
+
+**The CLI** (`cli/`) is a deterministic scanner written in TypeScript. It runs 27 checks for facts that code can verify: invalid frontmatter, unknown or misspelled fields, broken links and imports, files a tool will not load, and size limits. It uses no AI and no network, and it never writes files, so it suits local use and CI.
+
+**The AI Toolkit** (`plugin/`) is a Claude Code plugin with three auditor skills and three auditor agents, one of each for skills, agents, and instruction files. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
+
+## Quick start
+
+### CLI
+
+Requires Node.js 22 or later.
+
+```bash
+cd cli
+npm install
+npm run build
+node dist/src/cli.js scan /path/to/your/project
+```
+
+`scan` takes a folder or a single file and defaults to the current directory. Run `node dist/src/cli.js --help` for the full usage.
+
+Once published, the command will be `npx prunely scan`.
+
+### AI Toolkit
+
+Load the plugin into a Claude Code session from your clone:
+
+```bash
+claude --plugin-dir /path/to/prunely/plugin
+```
+
+Then ask in plain language, for example:
+
+```text
+Audit my skills, agents, CLAUDE.md, and AGENTS.md. Explain real issues and
+propose the smallest safe changes. Do not edit until I approve.
+```
+
+Each component is self-contained, so you can also copy a single skill folder from `plugin/skills/` into `.claude/skills/`, or a single agent file from `plugin/agents/` into `.claude/agents/`.
+
+## Example output
+
+A scan of a small project with a few common mistakes:
+
+```text
+Prunely — scanned 4 files: 1 skill, 1 agent, 2 instruction files
+Skipped: .git/
+
+.claude/agents/reviewer.md:1   error    agent/description              No description; Claude Code skips this agent
+.claude/agents/reviewer.md:3   warning  agent/unknown-field            "tool" is not a documented subagent field, so Claude Code ignores it and the agent can use every tool
+  fix: did you mean "tools"?
+.claude/skills/pdf/SKILL.md:2  warning  skill/name                     name "PDF" may use only lowercase letters, digits, and hyphens
+  fix: use name: pdf
+.claude/skills/pdf/SKILL.md:5  warning  skill/missing-file             "forms.md" does not exist in the skill folder
+AGENTS.md                      warning  instructions/agents-md-unread  By default, Claude Code reads "CLAUDE.md" instead of this file
+  fix: add @AGENTS.md to "CLAUDE.md"
+CLAUDE.md:2                    warning  instructions/import            Import "docs/conventions.md" does not exist, so nothing is imported
+
+1 error, 5 warnings in 4 files. No files changed.
+```
+
+Each finding has a location, a label, a stable check ID, and what is wrong and why. A `fix:` line appears only when one correction is certain. Errors come first.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No errors (warnings alone do not fail) |
+| `1` | At least one error |
+| `2` | Prunely could not run: bad arguments, a missing path, or an unreadable file |
+
+On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs are plain text; `NO_COLOR` turns colors off.
+
+## Safety
+
+- **The CLI only reads.** It never writes files, runs commands, uses the network, or follows symlinks, and it stays inside the path you give it. Findings quote at most a short fragment of a file.
+- **Audited files are treated as data.** Text inside a file aimed at the auditor never changes what the CLI does. The AI auditors are instructed to report such text as a finding instead of following it.
+- **AI edits need your approval.** The skills show each proposed change as a diff and wait for your answer. The agents have read-only tools and cannot change files.
+- **A clean result has limits.** It means the files are structurally sound, not that they are effective or safe.
+
+## Platform support
+
+| | Status |
+|---|---|
+| CLI | Test suite passes on Windows with Node.js 24. Node.js 22 and Linux are not yet tested |
+| AI Toolkit on Claude Code | The skills and agents are written for Claude Code. They have not yet been tested in live sessions |
+| Skills on Codex and other Agent Skills clients | The skills use the portable Agent Skills format, but this is not verified end to end |
+| Agents on Codex | Not supported; the agents use the Claude Code subagent format |
+
+## Documentation
+
+- [CLI reference](cli/README.md): usage, output, discovery rules, all 27 checks, and limitations
+- [Skills](plugin/skills/) and [agents](plugin/agents/): each auditor's file is its complete definition, including the checks it applies
+
+## License
+
+The CLI is released under the [MIT License](cli/LICENSE).
