@@ -113,12 +113,21 @@ function checkImports(path: string, imports: Import[], discovery: Discovery, rep
 
 function checkLinks(path: string, links: Link[], discovery: Discovery, report: Report): void {
   const dir = dirname(path);
+  const project = projectRoot(dir, discovery);
   for (const { target, line } of links) {
     const fromFile = localPath(dir, target);
-    if (!fromFile || usuallyMissing(target)) continue;
-    const fromRoot = resolve(discovery.root, target);
-    if (pathStatus(discovery, fromFile) !== 'missing' || pathStatus(discovery, fromRoot) !== 'missing') continue;
+    if (!fromFile || usuallyMissing(target) || pathStatus(discovery, fromFile) !== 'missing') continue;
+    const fileRelative = /^\.\.?\//.test(target);
+    if (!fileRelative && (!project || pathStatus(discovery, resolve(project, target)) !== 'missing')) continue;
     report(path, 'warning', 'instructions/missing-file', missing(quote(target), fromFile, dir, discovery, ''), line);
+  }
+}
+
+function projectRoot(dir: string, discovery: Discovery): string | undefined {
+  for (let current = dir; contains(discovery.root, current); current = dirname(current)) {
+    const git = join(current, '.git');
+    if (discovery.paths.has(git) || discovery.skipped.includes(git)) return current;
+    if (current === dirname(current)) return undefined;
   }
 }
 
@@ -150,7 +159,7 @@ function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, report: Rep
   const reached = new Map<string, Set<string>>();
 
   for (const agents of loaded) {
-    if (agents.claude || agents.text === undefined) continue;
+    if (agents.claude || agents.text === undefined || !projectRoot(dirname(agents.path), discovery)) continue;
     const scope = claudeScope(agents.path);
     const covers = (path: string) => contains(claudeScope(path), scope);
     const suppressors = claudeFiles.filter((file) => covers(file.path));

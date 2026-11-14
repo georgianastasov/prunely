@@ -6,7 +6,7 @@ import { checkInstructions } from './checks/instructions.js';
 import { checkSkills } from './checks/skills.js';
 import { discover, type Discovery } from './discover.js';
 import type { Finding } from './finding.js';
-import { exitCode, formatReport } from './report.js';
+import { exitCode, formatReport, sanitize } from './report.js';
 
 const usage = 'Usage: prunely scan [path]';
 
@@ -69,11 +69,11 @@ function scan(target: string): number {
 }
 
 function usageError(message: string): number {
-  return fail(`${message}\n${usage}`);
+  return fail(message, `${usage}\n`);
 }
 
-function fail(message: string): number {
-  process.stderr.write(`prunely: ${message}\n`);
+function fail(message: string, hint = ''): number {
+  process.stderr.write(`prunely: ${sanitize(message)}\n${hint}`);
   return 2;
 }
 

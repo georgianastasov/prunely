@@ -27,6 +27,7 @@ function messages(files: Record<string, string>): string[] {
 
 test('clean CLAUDE.md and AGENTS.md files produce no findings', () => {
   const findings = check({
+    '.git/': '',
     'CLAUDE.md': [
       '@AGENTS.md',
       '',
@@ -123,9 +124,10 @@ test('flags quoted and unresolved imports, and skips imports it cannot verify', 
   );
 });
 
-test('flags links missing from both the file folder and the scan root, never unverifiable ones', () => {
+test('flags links missing from both the file folder and the project root, never unverifiable ones', () => {
   assert.deepEqual(
     check({
+      '.git/': '',
       'CLAUDE.md': [
         '[missing](docs/missing.md)',
         '[env](.env) [build output](dist/app.js) [dependency](node_modules/pkg/README.md)',
@@ -145,9 +147,20 @@ test('flags links missing from both the file folder and the scan root, never unv
   );
 });
 
+test('without a project root in the scan, only explicitly relative links are judged', () => {
+  assert.deepEqual(
+    messages({
+      'packages/app/CLAUDE.md': '[root guide](docs/guide.md) [gone](./gone.md) [up](../shared.md)\n',
+      'packages/shared.md': '',
+    }),
+    ['packages/app/CLAUDE.md:1: "./gone.md" does not exist'],
+  );
+});
+
 test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folder or above takes over', () => {
   assert.deepEqual(
     messages({
+      '.git/': '',
       'CLAUDE.md': '# Project\n',
       'AGENTS.md': '# Shared\n',
       'pkg/AGENTS.md': '# Package\n',
@@ -157,11 +170,12 @@ test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folde
       'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file; import it there with @pkg/AGENTS.md',
     ],
   );
-  assert.deepEqual(messages({ '.claude/CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), [
+  assert.deepEqual(messages({ '.git/': '', '.claude/CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), [
     'AGENTS.md: By default, Claude Code reads ".claude/CLAUDE.md" instead of this file; import it there with @../AGENTS.md',
   ]);
   assert.deepEqual(
     check({
+      '.git/': '',
       'CLAUDE.md': '@a.md\n',
       'a.md': '@b.md\n',
       'b.md': '@c.md\n',
@@ -173,9 +187,11 @@ test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folde
   );
 });
 
-test('does not flag an AGENTS.md that is imported, mirrored, or has no CLAUDE.md in its folder or above', () => {
+test('does not flag an AGENTS.md that is imported, mirrored, has no CLAUDE.md above it, or lies outside a scanned project root', () => {
+  assert.deepEqual(check({ 'CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), []);
   assert.deepEqual(
     check({
+      '.git/': '',
       'chain/CLAUDE.md': '@docs/a.md\n',
       'chain/docs/a.md': '@b.md\n',
       'chain/docs/b.md': '@../AGENTS.md\n',

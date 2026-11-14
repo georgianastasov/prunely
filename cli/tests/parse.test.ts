@@ -78,6 +78,19 @@ test('keeps untrusted keys and aliases harmless', () => {
   assert.equal(bomb.status, 'invalid');
 });
 
+test('caps YAML error messages so file content cannot flood a finding', () => {
+  const result = parseFrontmatter(`---\na: *${'x'.repeat(5000)}\n---\n`);
+  assert.equal(result.status, 'invalid');
+  assert.ok(result.status === 'invalid' && result.message.length <= 100);
+});
+
+test('scans a long line of unmatched backtick runs in linear time', () => {
+  const line = Array.from({ length: 2500 }, (_, i) => `${'`'.repeat(i + 1)} [x](${i}.md) `).join('');
+  const start = Date.now();
+  assert.equal(scanMarkdown(line).links.length, 2500);
+  assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
+});
+
 test('extracts local link targets with line numbers', () => {
   assert.deepEqual(
     links(

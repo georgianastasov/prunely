@@ -97,6 +97,7 @@ test('scan of clean skills says no issues were found and exits 0', () => {
 
 test('scan checks skills, agents, and instruction files together', () => {
   const root = tree({
+    '.git/': '',
     '.claude/skills/good/SKILL.md': goodSkill,
     '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nReview code.\n',
     'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n',
@@ -110,6 +111,7 @@ test('scan checks skills, agents, and instruction files together', () => {
     result.stdout,
     [
       'Prunely — scanned 4 files',
+      'Skipped: .git/',
       '',
       row('.claude/agents/reviewer.md:1', 'error', 'agent/description', 'No description; Claude Code skips this agent'),
       row(

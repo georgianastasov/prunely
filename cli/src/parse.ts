@@ -68,7 +68,7 @@ function parseMapping(source: string, bodyLine: number): Frontmatter {
   const fileLine = (offset: number) => lineCounter.linePos(offset).line + 1;
 
   const [error] = doc.errors;
-  if (error) return { status: 'invalid', message: error.message, line: fileLine(error.pos[0]), bodyLine };
+  if (error) return { status: 'invalid', message: shorten(error.message), line: fileLine(error.pos[0]), bodyLine };
   if (doc.contents === null) return { status: 'ok', fields: new Map(), bodyLine };
   if (!isMap(doc.contents)) return { status: 'not-mapping', bodyLine };
 
@@ -76,7 +76,7 @@ function parseMapping(source: string, bodyLine: number): Frontmatter {
   try {
     data = doc.toJS({ mapAsMap: true });
   } catch (error) {
-    return { status: 'invalid', message: error instanceof Error ? error.message : String(error), line: 2, bodyLine };
+    return { status: 'invalid', message: shorten(error instanceof Error ? error.message : String(error)), line: 2, bodyLine };
   }
   if (!(data instanceof Map)) return { status: 'not-mapping', bodyLine };
 
@@ -87,6 +87,10 @@ function parseMapping(source: string, bodyLine: number): Frontmatter {
     }
   }
   return { status: 'ok', fields, bodyLine };
+}
+
+function shorten(message: string): string {
+  return message.length > 100 ? `${message.slice(0, 97)}...` : message;
 }
 
 export function scanMarkdown(text: string, startLine = 1): { links: Link[]; imports: Import[] } {
@@ -125,6 +129,7 @@ export function scanMarkdown(text: string, startLine = 1): { links: Link[]; impo
 }
 
 function visibleText(line: string, comment: { open: boolean }): string {
+  const closingRun = backtickRuns(line);
   let visible = '';
   let i = 0;
   while (i < line.length) {
@@ -140,7 +145,7 @@ function visibleText(line: string, comment: { open: boolean }): string {
     } else if (line[i] === '`') {
       let run = 1;
       while (line[i + run] === '`') run++;
-      const close = backtickRun(line, i + run, run);
+      const close = closingRun(i, run);
       visible += close === -1 ? line.slice(i, i + run) : ' ';
       i = close === -1 ? i + run : close + run;
     } else if (line[i] === '\\') {
@@ -154,18 +159,29 @@ function visibleText(line: string, comment: { open: boolean }): string {
   return visible;
 }
 
-function backtickRun(line: string, from: number, length: number): number {
-  for (let i = from; i < line.length; ) {
+function backtickRuns(line: string): (after: number, length: number) => number {
+  const starts = new Map<number, number[]>();
+  for (let i = 0; i < line.length; ) {
     if (line[i] !== '`') {
       i++;
       continue;
     }
     let run = 1;
     while (line[i + run] === '`') run++;
-    if (run === length) return i;
+    const positions = starts.get(run);
+    if (positions) positions.push(i);
+    else starts.set(run, [i]);
     i += run;
   }
-  return -1;
+
+  const cursors = new Map<number, number>();
+  return (after, length) => {
+    const positions = starts.get(length) ?? [];
+    let cursor = cursors.get(length) ?? 0;
+    while (cursor < positions.length && positions[cursor] <= after) cursor++;
+    cursors.set(length, cursor);
+    return cursor < positions.length ? positions[cursor] : -1;
+  };
 }
 
 function collect(line: string, lineNumber: number, links: Link[], imports: Import[]): void {

@@ -62,7 +62,7 @@ function display(path: string, cwd: string): string {
   return sanitize(relative(cwd, path).split(sep).join('/') || '.');
 }
 
-function sanitize(text: string): string {
+export function sanitize(text: string): string {
   return text.replace(unsafeCharacters, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
