@@ -58,7 +58,7 @@ function summary(fileCount: number, findings: Finding[]): string {
   return fileCount === 0 ? 'No files changed.' : 'No issues found. No files changed.';
 }
 
-function display(path: string, cwd: string): string {
+export function display(path: string, cwd: string): string {
   return sanitize(relative(cwd, path).split(sep).join('/') || '.');
 }
 

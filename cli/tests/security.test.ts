@@ -156,21 +156,24 @@ test('error messages escape control characters too', () => {
   assert.equal(result.stderr, 'prunely: path not found: missing\\u001b[2J\n');
 });
 
-test('an unreadable file stops the scan with exit 2 and one line on stderr, without a stack trace', (t) => {
-  const root = tree({ 'CLAUDE.md': '# Project\n' });
-  const file = join(root, 'CLAUDE.md');
-  chmodSync(file, 0o000);
-  try {
+test('an unreadable file, folder, or manifest stops the scan with exit 2 and one plain line on stderr', (t) => {
+  const root = tree({ 'CLAUDE.md': '# Project\n', 'locked/CLAUDE.md': '# Locked\n', 'p/plugin.json': '{"name": "p"}' });
+  for (const [path, mode] of [['CLAUDE.md', 0o644], ['locked', 0o755], ['p/plugin.json', 0o644]] as const) {
+    const target = join(root, path);
+    chmodSync(target, 0o000);
     try {
-      readFileSync(file);
-      t.skip('this system still lets the test read a file with no permissions');
-      return;
-    } catch {}
-    const result = scan(root);
-    assert.equal(result.status, 2);
-    assert.match(result.stderr, /^prunely: EACCES[^\n]*\n$/);
-    assert.equal(result.stdout, '');
-  } finally {
-    chmodSync(file, 0o644);
+      try {
+        if (mode === 0o755) readdirSync(target);
+        else readFileSync(target);
+        t.skip('this system still lets the test read files and folders with no permissions');
+        return;
+      } catch {}
+      const result = scan(root);
+      assert.equal(result.status, 2);
+      assert.equal(result.stderr, `prunely: cannot read ${path} (EACCES); the scan stopped without results\n`);
+      assert.equal(result.stdout, '');
+    } finally {
+      chmodSync(target, mode);
+    }
   }
 });

@@ -4,7 +4,7 @@ Deterministic, read-only checks for the files that instruct AI coding agents: Ag
 
 The CLI reports only facts it can verify from the files. It needs no AI model, API key, network access, or configuration, it never changes a file, and it behaves the same in a terminal and in CI.
 
-[Prunely](https://github.com/georgianastasov/prunely) also offers an AI Auditing Toolkit: skills and agents for Claude Code and Codex that review what code cannot judge. The two are independent, and neither needs the other. See [What the CLI does not check](#what-the-cli-does-not-check).
+[Prunely](https://github.com/georgianastasov/prunely) also offers an AI Auditing Toolkit that reviews what code cannot judge: auditor agents for Claude Code, and auditor skills designed for Claude Code and other Agent Skills clients such as Codex, where they are not yet verified end to end. The two are independent, and neither needs the other. See [What the CLI does not check](#what-the-cli-does-not-check).
 
 ## Requirements
 
@@ -50,7 +50,7 @@ Each finding gives the file and line, a label, a check ID, and what is wrong and
 |---|---|
 | `0` | No errors (warnings may be present), or nothing to scan |
 | `1` | At least one error |
-| `2` | Prunely could not run: bad arguments, a path that does not exist, or an unreadable file |
+| `2` | Prunely could not run or finish: bad arguments, a path that does not exist, or a file or folder it cannot read. No findings are printed |
 
 ## What it scans
 
@@ -133,7 +133,7 @@ A project file with no frontmatter, or whose frontmatter sets no documented agen
 
 The CLI reports only what code can verify. A clean result means the files are structurally sound, not that they are effective or safe.
 
-Judgment belongs to Prunely's AI auditors, which run inside Claude Code or Codex and change files only after you approve each edit. They review what the CLI cannot: whether a description says when to use a skill or agent, whether instructions are clear, current, and consistent, guidance repeated across files, tool access that does not fit the job, and text that tries to manipulate the agent. They also apply verified checks the CLI leaves out, such as credentials in files, `permissionMode: bypassPermissions`, imports nested more than four deep, and Claude Code-only features in portable skills.
+Judgment belongs to Prunely's AI auditors, which change files only after you approve each edit. They review what the CLI cannot: whether a description says when to use a skill or agent, whether instructions are clear, current, and consistent, guidance repeated across files, tool access that does not fit the job, and text that tries to manipulate the agent. They also apply verified checks the CLI leaves out, such as credentials in files, `permissionMode: bypassPermissions`, imports nested more than four deep, and Claude Code-only features in portable skills.
 
 ## Limitations
 

@@ -6,7 +6,7 @@ import { checkInstructions } from './checks/instructions.js';
 import { checkSkills } from './checks/skills.js';
 import { discover, type Discovery } from './discover.js';
 import type { Finding } from './finding.js';
-import { exitCode, formatReport, sanitize } from './report.js';
+import { display, exitCode, formatReport, sanitize } from './report.js';
 
 const usage = 'Usage: prunely scan [path]';
 
@@ -61,11 +61,18 @@ function scan(target: string): number {
     discovery = discover(target);
     findings = [...checkSkills(discovery), ...checkAgents(discovery), ...checkInstructions(discovery, process.cwd())];
   } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
+    return fail(scanError(error));
   }
 
   process.stdout.write(formatReport(discovery, process.cwd(), findings));
   return exitCode(findings);
+}
+
+function scanError(error: unknown): string {
+  if (error instanceof Error && 'path' in error && typeof error.path === 'string' && 'code' in error && typeof error.code === 'string') {
+    return `cannot read ${display(error.path, process.cwd())} (${error.code}); the scan stopped without results`;
+  }
+  return error instanceof Error ? error.message : String(error);
 }
 
 function usageError(message: string): number {
