@@ -10,7 +10,7 @@ export type Frontmatter =
   | { status: 'unclosed' }
   | { status: 'invalid'; message: string; line: number; bodyLine: number }
   | { status: 'not-mapping'; bodyLine: number }
-  | { status: 'ok'; fields: Map<string, Field>; bodyLine: number };
+  | { status: 'ok'; fields: Map<string, Field>; bodyLine: number; unquotedColonLine?: number };
 
 export interface Link {
   target: string;
@@ -46,6 +46,23 @@ export function parseFrontmatter(text: string): Frontmatter {
 }
 
 function parseYaml(source: string, bodyLine: number): Frontmatter {
+  const strict = parseMapping(source, bodyLine);
+  if (strict.status !== 'invalid') return strict;
+
+  let unquotedColonLine: number | undefined;
+  const repaired = source.split('\n').map((line, index) => {
+    const match = /^([\w-]+):[ \t]+([^"'[{|>&*!#\s].*)$/.exec(line);
+    if (!match || !match[2].includes(': ')) return line;
+    unquotedColonLine ??= index + 2;
+    return `${match[1]}: ${JSON.stringify(match[2].trimEnd())}`;
+  });
+  if (unquotedColonLine === undefined) return strict;
+
+  const lenient = parseMapping(repaired.join('\n'), bodyLine);
+  return lenient.status === 'ok' ? { ...lenient, unquotedColonLine } : strict;
+}
+
+function parseMapping(source: string, bodyLine: number): Frontmatter {
   const lineCounter = new LineCounter();
   const doc = parseDocument(source, { lineCounter, prettyErrors: false });
   const fileLine = (offset: number) => lineCounter.linePos(offset).line + 1;

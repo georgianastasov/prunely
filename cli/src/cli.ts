@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { discover, type Discovery } from './discover.js';
-import { formatReport } from './report.js';
+import { checkSkills } from './checks/skills.js';
+import { discover, type Discovery, type Family } from './discover.js';
+import type { Finding } from './finding.js';
+import { exitCode, formatReport } from './report.js';
 
 const usage = 'Usage: prunely scan [path]';
 
@@ -52,14 +54,17 @@ function main(args: string[]): number {
 
 function scan(target: string): number {
   let discovery: Discovery;
+  let findings: Finding[];
   try {
     discovery = discover(target);
+    findings = checkSkills(discovery);
   } catch (error) {
     return fail(error instanceof Error ? error.message : String(error));
   }
 
-  process.stdout.write(formatReport(discovery, process.cwd()));
-  return 0;
+  const checked = new Set<Family>(['skill']);
+  process.stdout.write(formatReport(discovery, process.cwd(), findings, checked));
+  return exitCode(findings);
 }
 
 function usageError(message: string): number {

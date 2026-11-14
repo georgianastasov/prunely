@@ -1,18 +1,21 @@
 import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
-type SkillLocation = '.claude' | '.agents' | 'plugin';
+type SkillLocation = '.claude' | '.agents' | 'plugin' | 'portable-plugin' | 'dual-plugin';
 type AgentLocation = '.claude' | 'plugin';
-type PluginKind = 'claude' | 'portable';
+type PluginKind = 'claude' | 'portable' | 'dual';
 
 export type DiscoveredFile =
   | { family: 'skill'; path: string; location: SkillLocation; nearMiss: boolean }
   | { family: 'agent'; path: string; location: AgentLocation }
   | { family: 'instructions'; path: string; nearMiss: boolean };
 
+export type Family = DiscoveredFile['family'];
+
 export interface Discovery {
   root: string;
   files: DiscoveredFile[];
+  paths: Set<string>;
   skipped: string[];
   symlinks: string[];
 }
@@ -25,10 +28,14 @@ export function discover(target: string): Discovery {
   const stat = lstatSync(root, { throwIfNoEntry: false });
   if (!stat) throw new Error(`path not found: ${target}`);
 
-  const discovery: Discovery = { root, files: [], skipped: [], symlinks: [] };
+  const discovery: Discovery = { root, files: [], paths: new Set(), skipped: [], symlinks: [] };
   const plugins = new Map<string, PluginKind>();
-  if (stat.isSymbolicLink()) discovery.symlinks.push(root);
-  else if (stat.isDirectory()) walk(root, plugins, discovery);
+  if (stat.isSymbolicLink()) {
+    discovery.symlinks.push(root);
+    return discovery;
+  }
+  discovery.paths.add(root);
+  if (stat.isDirectory()) walk(root, plugins, discovery);
   else if (stat.isFile()) add(root, plugins, discovery);
   return discovery;
 }
@@ -40,10 +47,15 @@ function walk(dir: string, plugins: Map<string, PluginKind>, discovery: Discover
 
   for (const entry of entries) {
     const path = join(dir, entry.name);
-    if (entry.isSymbolicLink()) discovery.symlinks.push(path);
-    else if (entry.isDirectory() && skippedDirectories.has(entry.name)) discovery.skipped.push(path);
-    else if (entry.isDirectory()) walk(path, plugins, discovery);
-    else if (entry.isFile()) add(path, plugins, discovery);
+    if (entry.isSymbolicLink()) {
+      discovery.symlinks.push(path);
+    } else if (entry.isDirectory() && skippedDirectories.has(entry.name)) {
+      discovery.skipped.push(path);
+    } else {
+      discovery.paths.add(path);
+      if (entry.isDirectory()) walk(path, plugins, discovery);
+      else if (entry.isFile()) add(path, plugins, discovery);
+    }
   }
 }
 
@@ -76,7 +88,10 @@ function classify(path: string, plugins: Map<string, PluginKind>): DiscoveredFil
 function skillLocation(base: string, plugins: Map<string, PluginKind>): SkillLocation | undefined {
   const name = basename(base);
   if (name === '.claude' || name === '.agents') return name;
-  if (plugins.has(base)) return 'plugin';
+  const kind = plugins.get(base);
+  if (kind === 'claude') return 'plugin';
+  if (kind === 'portable') return 'portable-plugin';
+  if (kind === 'dual') return 'dual-plugin';
 }
 
 function agentLocation(dir: string, plugins: Map<string, PluginKind>): AgentLocation | undefined {
@@ -84,15 +99,19 @@ function agentLocation(dir: string, plugins: Map<string, PluginKind>): AgentLoca
     if (basename(current) !== 'agents') continue;
     const parent = dirname(current);
     if (basename(parent) === '.claude') return '.claude';
-    if (plugins.get(parent) === 'claude') return 'plugin';
+    const kind = plugins.get(parent);
+    if (kind === 'claude' || kind === 'dual') return 'plugin';
   }
 }
 
 function pluginKind(dir: string, entries: Dirent[]): PluginKind | undefined {
   const claudeDir = entries.find((entry) => entry.name === '.claude-plugin');
-  if (claudeDir?.isDirectory() && isManifest(join(dir, '.claude-plugin', 'plugin.json'))) return 'claude';
-  const portable = entries.find((entry) => entry.name === 'plugin.json');
-  if (portable?.isFile() && isManifest(join(dir, 'plugin.json'))) return 'portable';
+  const portableFile = entries.find((entry) => entry.name === 'plugin.json');
+  const claude = Boolean(claudeDir?.isDirectory() && isManifest(join(dir, '.claude-plugin', 'plugin.json')));
+  const portable = Boolean(portableFile?.isFile() && isManifest(join(dir, 'plugin.json')));
+  if (claude && portable) return 'dual';
+  if (claude) return 'claude';
+  if (portable) return 'portable';
 }
 
 function isManifest(path: string): boolean {

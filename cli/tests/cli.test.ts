@@ -55,7 +55,7 @@ test('scan defaults to the current directory and reports skipped directories', (
   assert.equal(result.status, 0);
   assert.equal(
     result.stdout,
-    'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNo checks have run yet. No files changed.\n',
+    'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNot checked yet: 1 agent definition, 1 instruction file\nNo files changed.\n',
   );
   assert.equal(result.stderr, '');
 });
@@ -64,7 +64,39 @@ test('scan accepts a single file', () => {
   const root = tree({ 'pkg/AGENTS.md': '' });
   const result = run(['scan', 'pkg/AGENTS.md'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo checks have run yet. No files changed.\n');
+  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNot checked yet: 1 instruction file\nNo files changed.\n');
+});
+
+const goodSkill = '---\nname: good\ndescription: Checks things. Use when asked to check.\n---\n# Good\n';
+
+test('scan reports skill findings deterministically and exits 1 on errors', () => {
+  const root = tree({
+    '.claude/skills/good/SKILL.md': goodSkill,
+    '.agents/skills/Bad/SKILL.md': '---\nname: Bad\ndescription: Checks things.\n---\nSee [ref](missing.md).\n',
+    'CLAUDE.md': '',
+  });
+  const result = run(['scan'], root);
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stdout,
+    [
+      'Prunely — scanned 3 files',
+      '',
+      '.agents/skills/Bad/SKILL.md:2  error    skill/name          name "Bad" may use only lowercase letters, digits, and hyphens',
+      '.agents/skills/Bad/SKILL.md:5  warning  skill/missing-file  "missing.md" does not exist in the skill folder',
+      '',
+      'Not checked yet: 1 instruction file',
+      '1 error, 1 warning. No files changed.',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(run(['scan'], root).stdout, result.stdout);
+});
+
+test('scan of clean skills says no issues were found and exits 0', () => {
+  const result = run(['scan'], tree({ '.claude/skills/good/SKILL.md': goodSkill }));
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n');
 });
 
 test('scan with nothing to scan lists the recognized locations and exits 0', () => {

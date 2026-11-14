@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import type { DiscoveredFile, Discovery } from '../src/discover.js';
+import type { DiscoveredFile, Discovery, Family } from '../src/discover.js';
 import type { Finding, Label } from '../src/finding.js';
 import { exitCode, formatReport } from '../src/report.js';
 
 const cwd = resolve('/work');
 const at = (...segments: string[]) => join(cwd, ...segments);
+const all = new Set<Family>(['skill', 'agent', 'instructions']);
 
 function discovery(files: string[], extra: Partial<Discovery> = {}): Discovery {
   return {
     root: cwd,
     files: files.map((path): DiscoveredFile => ({ family: 'instructions', path: at(path), nearMiss: false })),
+    paths: new Set(),
     skipped: [],
     symlinks: [],
     ...extra,
@@ -31,7 +33,7 @@ test('sorts findings by path, line, ID, and message, aligns columns, and counts 
     finding('CLAUDE.md', 'warning', 'instructions/empty', 'Empty'),
   ];
   assert.equal(
-    formatReport(discovery(['CLAUDE.md', 'b/CLAUDE.md']), cwd, findings),
+    formatReport(discovery(['CLAUDE.md', 'b/CLAUDE.md']), cwd, findings, all),
     [
       'Prunely — scanned 2 files',
       '',
@@ -50,22 +52,34 @@ test('sorts findings by path, line, ID, and message, aligns columns, and counts 
 
 test('warnings alone exit 0 and singular counts read naturally', () => {
   const warnings = [finding('CLAUDE.md', 'warning', 'instructions/length', 'Too long', 1)];
-  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, warnings), /\n0 errors, 1 warning\. No files changed\.\n$/);
+  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, warnings, all), /\n0 errors, 1 warning\. No files changed\.\n$/);
   assert.equal(exitCode(warnings), 0);
 });
 
 test('a clean scan says no issues were found and exits 0', () => {
   assert.equal(
-    formatReport(discovery(['CLAUDE.md']), cwd, []),
+    formatReport(discovery(['CLAUDE.md']), cwd, [], all),
     'Prunely — scanned 1 file\n\nNo issues found. No files changed.\n',
   );
   assert.equal(exitCode([]), 0);
 });
 
-test('without check results the report does not claim the files were checked', () => {
+test('lists unchecked families and never calls them clean', () => {
+  const mixed = discovery([], {
+    files: [
+      { family: 'skill', path: at('.claude/skills/a/SKILL.md'), location: '.claude', nearMiss: false },
+      { family: 'agent', path: at('.claude/agents/a.md'), location: '.claude' },
+      { family: 'agent', path: at('.claude/agents/b.md'), location: '.claude' },
+      { family: 'instructions', path: at('CLAUDE.md'), nearMiss: false },
+    ],
+  });
   assert.equal(
-    formatReport(discovery(['CLAUDE.md']), cwd),
-    'Prunely — scanned 1 file\n\nNo checks have run yet. No files changed.\n',
+    formatReport(mixed, cwd, [], new Set(['skill'])),
+    'Prunely — scanned 4 files\n\nNot checked yet: 2 agent definitions, 1 instruction file\nNo issues found in the checked files. No files changed.\n',
+  );
+  assert.equal(
+    formatReport(discovery(['CLAUDE.md']), cwd, [], new Set(['skill'])),
+    'Prunely — scanned 1 file\n\nNot checked yet: 1 instruction file\nNo files changed.\n',
   );
 });
 
@@ -73,18 +87,20 @@ test('an empty scan lists skipped entries and recognized locations', () => {
   const output = formatReport(
     discovery([], { root: at('docs'), skipped: [at('docs', 'node_modules')], symlinks: [at('docs', 'link')] }),
     cwd,
+    [],
+    all,
   );
   assert.match(
     output,
     /^Prunely — nothing to scan in docs\nSkipped: docs\/node_modules\/\nSymlinks not followed: docs\/link\nPrunely looks for:\n/,
   );
   assert.match(output, /\n\nNo files changed\.\n$/);
-  assert.match(formatReport(discovery([]), cwd), /^Prunely — nothing to scan in \.\n/);
+  assert.match(formatReport(discovery([]), cwd, [], all), /^Prunely — nothing to scan in \.\n/);
 });
 
 test('shows paths relative to the working directory with forward slashes', () => {
   const outside = { ...finding('CLAUDE.md', 'warning', 'instructions/empty', 'Empty'), path: resolve(cwd, '..', 'other', 'CLAUDE.md') };
-  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, [outside]), /\n\.\.\/other\/CLAUDE\.md {2}warning/);
+  assert.match(formatReport(discovery(['CLAUDE.md']), cwd, [outside], all), /\n\.\.\/other\/CLAUDE\.md {2}warning/);
 });
 
 test('escapes control and bidirectional characters in paths and messages', () => {
@@ -92,6 +108,7 @@ test('escapes control and bidirectional characters in paths and messages', () =>
     discovery(['CLAUDE.md'], { symlinks: [at('link\u0007')] }),
     cwd,
     [finding(join('a\u001b[2Jb', 'CLAUDE.md'), 'error', 'instructions/empty', 'bad\nline‮', 1)],
+    all,
   );
   assert.ok(output.includes('Symlinks not followed: link\\u0007\n'));
   assert.ok(output.includes('a\\u001b[2Jb/CLAUDE.md:1  error    instructions/empty  bad\\u000aline\\u202e\n'));

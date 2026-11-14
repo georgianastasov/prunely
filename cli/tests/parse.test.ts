@@ -37,13 +37,20 @@ test('reports frontmatter that is missing, starts late, or is never closed', () 
 });
 
 test('reports YAML errors with the file line and no source excerpt', () => {
-  const colon = parseFrontmatter('---\nname: pdf\ndescription: Use when: forms\n---\n');
-  assert.equal(colon.status, 'invalid');
-  assert.equal(colon.status === 'invalid' && colon.line, 3);
-  assert.equal(colon.status === 'invalid' && colon.message.includes('\n'), false);
+  const quote = parseFrontmatter('---\nname: pdf\ndescription: "Use when asked\n---\n');
+  assert.equal(quote.status, 'invalid');
+  assert.equal(quote.status === 'invalid' && quote.line, 3);
+  assert.equal(quote.status === 'invalid' && quote.message.includes('\n'), false);
 
   const duplicate = parseFrontmatter('---\nname: a\nname: b\n---\n');
   assert.equal(duplicate.status === 'invalid' && duplicate.line, 3);
+});
+
+test('reads an unquoted ": " in a value the way lenient parsers do, and says where', () => {
+  const result = parseFrontmatter('---\nname: pdf\ndescription: Use when: forms\n---\n');
+  assert.deepEqual(fields(result), { name: ['pdf', 2], description: ['Use when: forms', 3] });
+  assert.equal(result.status === 'ok' && result.unquotedColonLine, 3);
+  assert.equal(parseFrontmatter('---\nname: a: b\n\tbad: tab\n---\n').status, 'invalid');
 });
 
 test('distinguishes empty frontmatter from frontmatter that is not a mapping', () => {

@@ -59,12 +59,16 @@ test('finds files in nested directories', () => {
   ]);
 });
 
-test('recognizes Claude Code and portable plugin roots; only Claude Code plugins carry agents', () => {
+test('recognizes Claude Code, portable, and dual plugin roots; only Claude Code manifests carry agents', () => {
   const root = tree({
     'claude/.claude-plugin/plugin.json': '{"name": "claude"}',
     'claude/skills/one/SKILL.md': '',
     'claude/agents/sub/two.md': '',
     'claude/agents/three.md': '',
+    'dual/.claude-plugin/plugin.json': '{"name": "dual"}',
+    'dual/plugin.json': '{"name": "dual"}',
+    'dual/skills/six/SKILL.md': '',
+    'dual/agents/seven.md': '',
     'portable/plugin.json': '﻿{"name": "portable"}',
     'portable/skills/four/SKILL.md': '',
     'portable/agents/five.md': '',
@@ -73,7 +77,9 @@ test('recognizes Claude Code and portable plugin roots; only Claude Code plugins
     'agent plugin  claude/agents/sub/two.md',
     'agent plugin  claude/agents/three.md',
     'skill plugin  claude/skills/one/SKILL.md',
-    'skill plugin  portable/skills/four/SKILL.md',
+    'agent plugin  dual/agents/seven.md',
+    'skill dual-plugin  dual/skills/six/SKILL.md',
+    'skill portable-plugin  portable/skills/four/SKILL.md',
   ]);
 });
 
