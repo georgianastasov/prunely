@@ -53,7 +53,10 @@ test('scan defaults to the current directory and reports skipped directories', (
   const root = tree({ 'CLAUDE.md': '', '.claude/agents/a.md': '', 'node_modules/pkg/CLAUDE.md': '' });
   const result = run(['scan'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 2 files\nSkipped: node_modules/\n');
+  assert.equal(
+    result.stdout,
+    'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNo checks have run yet. No files changed.\n',
+  );
   assert.equal(result.stderr, '');
 });
 
@@ -61,7 +64,7 @@ test('scan accepts a single file', () => {
   const root = tree({ 'pkg/AGENTS.md': '' });
   const result = run(['scan', 'pkg/AGENTS.md'], root);
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'Prunely — scanned 1 file\n');
+  assert.equal(result.stdout, 'Prunely — scanned 1 file\n\nNo checks have run yet. No files changed.\n');
 });
 
 test('scan with nothing to scan lists the recognized locations and exits 0', () => {
@@ -69,7 +72,7 @@ test('scan with nothing to scan lists the recognized locations and exits 0', () 
   const result = run(['scan', 'docs'], root);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^Prunely — nothing to scan in docs\nPrunely looks for:\n/);
-  assert.match(result.stdout, /CLAUDE\.md, \.claude\/CLAUDE\.md, and AGENTS\.md in any directory\n$/);
+  assert.match(result.stdout, /CLAUDE\.md, \.claude\/CLAUDE\.md, and AGENTS\.md in any directory\n\nNo files changed\.\n$/);
 });
 
 test('scan of a missing path exits 2 without usage', () => {

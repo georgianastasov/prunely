@@ -11,6 +11,7 @@ export type DiscoveredFile =
   | { family: 'instructions'; path: string; nearMiss: boolean };
 
 export interface Discovery {
+  root: string;
   files: DiscoveredFile[];
   skipped: string[];
   symlinks: string[];
@@ -24,7 +25,7 @@ export function discover(target: string): Discovery {
   const stat = lstatSync(root, { throwIfNoEntry: false });
   if (!stat) throw new Error(`path not found: ${target}`);
 
-  const discovery: Discovery = { files: [], skipped: [], symlinks: [] };
+  const discovery: Discovery = { root, files: [], skipped: [], symlinks: [] };
   const plugins = new Map<string, PluginKind>();
   if (stat.isSymbolicLink()) discovery.symlinks.push(root);
   else if (stat.isDirectory()) walk(root, plugins, discovery);

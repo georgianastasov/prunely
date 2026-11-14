@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { discover, type Discovery } from './discover.js';
+import { formatReport } from './report.js';
 
 const usage = 'Usage: prunely scan [path]';
 
@@ -21,11 +21,6 @@ Exit codes:
   1  At least one error found
   2  Prunely could not run
 `;
-
-const locations = `Prunely looks for:
-  SKILL.md in .claude/skills/<name>/, .agents/skills/<name>/, or a plugin's skills/<name>/
-  Markdown files in .claude/agents/ or a Claude Code plugin's agents/
-  CLAUDE.md, .claude/CLAUDE.md, and AGENTS.md in any directory`;
 
 function main(args: string[]): number {
   let parsed;
@@ -63,21 +58,8 @@ function scan(target: string): number {
     return fail(error instanceof Error ? error.message : String(error));
   }
 
-  const { files, skipped, symlinks } = discovery;
-  const lines = [
-    files.length === 0
-      ? `Prunely — nothing to scan in ${display(resolve(target))}`
-      : `Prunely — scanned ${files.length} ${files.length === 1 ? 'file' : 'files'}`,
-  ];
-  if (skipped.length > 0) lines.push(`Skipped: ${skipped.map((path) => `${display(path)}/`).join(', ')}`);
-  if (symlinks.length > 0) lines.push(`Symlinks not followed: ${symlinks.map(display).join(', ')}`);
-  if (files.length === 0) lines.push(locations);
-  process.stdout.write(`${lines.join('\n')}\n`);
+  process.stdout.write(formatReport(discovery, process.cwd()));
   return 0;
-}
-
-function display(path: string): string {
-  return relative(process.cwd(), path).split(sep).join('/') || '.';
 }
 
 function usageError(message: string): number {
