@@ -8,7 +8,7 @@
     {
       "name": "prunely",
       "source": "./plugin",
-      "description": "Audits AI coding-agent skills, subagent definitions, and instruction files, and proposes minimal edits that change nothing until you approve them."
+      "description": "Audits AI agent skills, agent definitions, and instruction files, and proposes minimal edits that are applied only after you approve them."
     }
   ]
 }

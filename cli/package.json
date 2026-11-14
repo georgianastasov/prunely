@@ -1,7 +1,7 @@
 {
   "name": "prunely",
   "version": "0.1.0",
-  "description": "Deterministic, read-only checks for AI coding-agent skills, subagent definitions, and instruction files (CLAUDE.md, AGENTS.md).",
+  "description": "Deterministic, read-only checks for AI skills, agent configurations, and instruction files (CLAUDE.md, AGENTS.md).",
   "keywords": [
     "claude-code",
     "codex",

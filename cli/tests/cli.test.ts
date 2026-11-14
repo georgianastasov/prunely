@@ -34,8 +34,7 @@ test('--help prints the same help and exits 0', () => {
 test('help says what is checked, shows examples and options, explains exit codes, and states that nothing changes', () => {
   const { stdout } = run(['--help']);
   for (const expected of [
-    /skills \(SKILL\.md\), agents \(Claude Code\nsubagents\), and instruction files \(CLAUDE\.md, AGENTS\.md\)/,
-    /Prunely only reads files; it never\nchanges them\./,
+    /\n\nChecks AI skills, agent configurations, and instruction files\nfor common problems, such as invalid frontmatter and broken\nreferences\. Prunely only reads files; it never changes them\.\n\n/,
     /\nExamples:\n {2}prunely scan {18}Scan the current directory\n {2}prunely scan \.claude\/skills {3}Scan one folder\n {2}prunely scan CLAUDE\.md {8}Scan one file\n/,
     /\nOptions:\n {2}--help {5}Show this help\n {2}--version {2}Show the version\n/,
     /\n {2}0 {2}No errors; warnings alone do not fail\n {2}1 {2}At least one error\n {2}2 {2}Prunely could not run: /,

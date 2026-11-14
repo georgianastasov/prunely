@@ -1,6 +1,6 @@
 # Prunely 
 
-Deterministic, read-only checks for the files that instruct AI coding agents: Agent Skills, Claude Code subagent definitions, and `CLAUDE.md` and `AGENTS.md` instruction files.
+Deterministic, read-only checks for AI skills, agent configurations, and instruction files. It currently supports Agent Skills, Claude Code subagent definitions, and `CLAUDE.md` and `AGENTS.md` instruction files.
 
 The CLI reports only facts it can verify from the files. It needs no AI model, API key, network access, or configuration, it never changes a file, and it behaves the same in a terminal and in CI.
 

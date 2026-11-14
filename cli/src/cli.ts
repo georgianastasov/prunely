@@ -10,10 +10,9 @@ import { colorEnabled, display, exitCode, formatReport, sanitize } from './repor
 
 const help = `Usage: prunely scan [path]
 
-Reports verified problems in skills (SKILL.md), agents (Claude Code
-subagents), and instruction files (CLAUDE.md, AGENTS.md), such as invalid
-frontmatter and broken references. Prunely only reads files; it never
-changes them.
+Checks AI skills, agent configurations, and instruction files
+for common problems, such as invalid frontmatter and broken
+references. Prunely only reads files; it never changes them.
 
 Examples:
   prunely scan                  Scan the current directory

@@ -1,6 +1,6 @@
 # Prunely
 
-Prunely audits the files that instruct AI coding agents: Agent Skills, Claude Code subagents, and `CLAUDE.md` / `AGENTS.md` instruction files. It reports real problems with evidence and changes nothing unless you approve the edit.
+Prunely checks AI agent skills, agent configurations, and instruction files for common problems. Today it supports Agent Skills (`SKILL.md`), Claude Code subagents, and `CLAUDE.md` / `AGENTS.md` instruction files. It reports real problems with evidence and changes nothing unless you approve the edit.
 
 These files are easy to write and easy to get subtly wrong. A misspelled frontmatter field is silently ignored. A broken link points the agent at nothing. An `AGENTS.md` sits next to a `CLAUDE.md` and Claude Code never reads it. Nothing fails loudly, so the agent simply behaves differently than you intended. Prunely finds these problems and suggests the smallest correction.
 
@@ -22,7 +22,7 @@ The repository contains two independent tools. Neither needs the other.
 
 **The CLI** (`cli/`) is a deterministic scanner written in TypeScript. It runs 27 checks for facts that code can verify: invalid frontmatter, unknown or misspelled fields, broken links and imports, files a tool will not load, and size limits. It uses no AI and no network, and it never writes files, so it suits local use and CI.
 
-**The AI Toolkit** (`plugin/`) is a Claude Code plugin with three auditor skills and three auditor agents, one of each for skills, agents, and instruction files. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
+**The AI Toolkit** (`plugin/`) contains three auditors, Skill Auditor, Agent Auditor, and Instructions Auditor, each as a skill and as an agent. It is packaged as a Claude Code plugin, and the audits run inside your AI coding tool. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
 
 ## Quick start
 
