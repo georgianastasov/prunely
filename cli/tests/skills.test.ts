@@ -266,13 +266,42 @@ test('references must exist inside the skill folder and use portable relative pa
   );
 });
 
+test('a case fix in a skill keeps the link anchor or query, and is omitted when an escape makes it uncertain', () => {
+  const root = tree({
+    '.claude/skills/refs/SKILL.md': skill(
+      'refs',
+      '',
+      ['[anchor](Reference.md#usage)', '[plain](Reference.md)', '[query](Reference.md?raw=1)', '[escaped](Ref\\_x.md#a)', ''].join('\n'),
+    ),
+    '.claude/skills/refs/reference.md': '',
+    '.claude/skills/refs/ref_x.md': '',
+  });
+  assert.deepEqual(
+    checkSkills(discover(root)).map((f) => `${f.line} ${f.id}${f.fix ? ` | fix: ${f.fix}` : ''}`),
+    [
+      '5 skill/missing-file | fix: use "reference.md#usage"',
+      '6 skill/missing-file | fix: use "reference.md"',
+      '7 skill/missing-file | fix: use "reference.md?raw=1"',
+      '8 skill/missing-file',
+    ],
+  );
+});
+
 test('a backslash reference gets a fix only when the forward-slash path exists inside the skill folder', () => {
   const long = `${'d'.repeat(60)}\\file.md`;
   const root = tree({
     '.claude/skills/refs/SKILL.md': skill(
       'refs',
       '',
-      ['[ok](docs\\guide.md)', '[gone](docs\\gone.md)', '[up](..\\shared.md)', `[long](${long})`, ''].join('\n'),
+      [
+        '[ok](docs\\guide.md)',
+        '[gone](docs\\gone.md)',
+        '[up](..\\shared.md)',
+        `[long](${long})`,
+        '[anchor](docs\\guide.md#usage)',
+        '[query](docs\\guide.md?raw=1)',
+        '',
+      ].join('\n'),
     ),
     '.claude/skills/refs/docs/guide.md': '',
     [`.claude/skills/refs/${long.replace('\\', '/')}`]: '',
@@ -280,11 +309,18 @@ test('a backslash reference gets a fix only when the forward-slash path exists i
   });
   assert.deepEqual(
     checkSkills(discover(root)).map((f) => `${f.line} ${f.id}${f.fix ? ` | fix: ${f.fix}` : ''}`),
-    ['5 skill/reference-path | fix: use "docs/guide.md"', '6 skill/reference-path', '7 skill/reference-path', '8 skill/reference-path'],
+    [
+      '5 skill/reference-path | fix: use "docs/guide.md"',
+      '6 skill/reference-path',
+      '7 skill/reference-path',
+      '8 skill/reference-path',
+      '9 skill/reference-path',
+      '10 skill/reference-path',
+    ],
   );
   assert.deepEqual(
     checkSkills(discover(join(root, '.claude/skills/refs/SKILL.md'))).map((f) => f.fix),
-    [undefined, undefined, undefined, undefined],
+    [undefined, undefined, undefined, undefined, undefined, undefined],
   );
 });
 

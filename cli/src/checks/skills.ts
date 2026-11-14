@@ -180,7 +180,7 @@ function checkFieldNames(fields: Map<string, Field>, portable: boolean, report: 
 function checkReferences(text: string, bodyLine: number, folder: string, discovery: Discovery, report: Report): void {
   const id = 'skill/reference-path';
 
-  for (const { target, line } of scanMarkdown(text, bodyLine).links) {
+  for (const { target, line, suffix } of scanMarkdown(text, bodyLine).links) {
     if (target.startsWith('~')) continue;
     if (target.startsWith('/') || /^[a-z]:/i.test(target)) {
       report('warning', id, `${quote(target)} is an absolute path; use a path relative to the skill folder`, line);
@@ -191,7 +191,7 @@ function checkReferences(text: string, bodyLine: number, folder: string, discove
       const convertedPath = resolve(folder, converted);
       const convertedInside = relative(folder, convertedPath);
       const leaves = convertedInside === '..' || convertedInside.startsWith(`..${sep}`);
-      const known = converted.length <= 60 && !leaves && pathStatus(discovery, convertedPath) === 'found';
+      const known = suffix === '' && converted.length <= 60 && !leaves && pathStatus(discovery, convertedPath) === 'found';
       report('warning', id, `${quote(target)} uses backslashes; use forward slashes so it works on every system`, line, known ? `use ${quote(converted)}` : undefined);
       continue;
     }
@@ -214,7 +214,9 @@ function checkReferences(text: string, bodyLine: number, folder: string, discove
         ? `${quote(target)} differs in letter case from ${quote(exact)}; most systems match paths exactly`
         : `${quote(target)} does not exist in the skill folder`,
       line,
-      exact && !exact.startsWith('..') && /^[^\s()<>]{1,60}$/.test(exact) ? `use ${quote(exact)}` : undefined,
+      exact && suffix !== undefined && !exact.startsWith('..') && /^[^\s()<>]{1,60}$/.test(exact + suffix)
+        ? `use ${quote(exact + suffix)}`
+        : undefined,
     );
   }
 }

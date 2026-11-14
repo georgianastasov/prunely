@@ -15,6 +15,8 @@ export type Frontmatter =
 export interface Link {
   target: string;
   line: number;
+  // The "#..." or "?..." part as written, "" if none; undefined when a Markdown escape makes it uncertain.
+  suffix?: string;
 }
 
 export interface Import {
@@ -28,6 +30,7 @@ const delimiter = /^---[ \t]*$/;
 const linkStart = /(?<!\\)!?\[(?:[^[\]\\]|\\.|\[[^[\]]*\])*\]\(/g;
 const importToken = /(?<=^|[\s(])@(?:"([^"]*)"|'([^']*)'|((?:\\ |\S)+))/g;
 const quotePrefix = /^(?: {0,3}> ?)*/;
+const markdownEscape = /\\([!-/:-@[-`{-~])/g;
 const fenceOpening = /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$/;
 const fenceClosing = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/;
 // Anything that might start a new block ends a paragraph, so a stray backtick cannot hide the next block.
@@ -221,8 +224,10 @@ function backtickRuns(line: string): (after: number, length: number) => number {
 function collect(line: string, lineNumber: number, links: Link[], imports: Import[]): void {
   for (const match of line.matchAll(linkStart)) {
     const target = destination(line, match.index + match[0].length);
-    const path = target === undefined ? undefined : localPath(target);
-    if (path !== undefined) links.push({ target: path, line: lineNumber });
+    if (target === undefined) continue;
+    const path = localPath(target);
+    const suffix = target.replace(markdownEscape, '$1') === target ? target.slice(target.search(/[#?]|$/)) : undefined;
+    if (path !== undefined) links.push({ target: path, line: lineNumber, suffix });
   }
 
   for (const match of line.matchAll(importToken)) {
@@ -260,7 +265,7 @@ function destination(line: string, start: number): string | undefined {
 }
 
 function localPath(target: string): string | undefined {
-  const path = target.replace(/\\([!-/:-@[-`{-~])/g, '$1').split(/[#?]/)[0];
+  const path = target.replace(markdownEscape, '$1').split(/[#?]/)[0];
   const scheme = /^[a-z][a-z0-9+.-]*:/i.test(path) && !/^[a-z]:[\\/]/i.test(path);
   if (path === '' || scheme || path.startsWith('//')) return undefined;
 

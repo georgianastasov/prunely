@@ -124,13 +124,14 @@ function importToken(path: string): string {
 function checkLinks(path: string, links: Link[], discovery: Discovery, fallbackRoot: string | undefined, report: Report): void {
   const dir = dirname(path);
   const project = projectRoot(dir, discovery, fallbackRoot);
-  for (const { target, line } of links) {
+  for (const { target, line, suffix } of links) {
     const fromFile = localPath(dir, target);
     if (!fromFile || usuallyMissing(target) || pathStatus(discovery, fromFile) !== 'missing') continue;
     const fileRelative = /^\.\.?\//.test(target);
     if (!fileRelative && (!project || pathStatus(discovery, resolve(project, target)) !== 'missing')) continue;
     const { message, exact } = missing(quote(target), fromFile, dir, discovery, '');
-    report(path, 'warning', 'instructions/missing-file', message, line, exact && /^[^\s()<>]{1,60}$/.test(exact) ? `use ${quote(exact)}` : undefined);
+    const known = exact !== undefined && suffix !== undefined && /^[^\s()<>]{1,60}$/.test(exact + suffix);
+    report(path, 'warning', 'instructions/missing-file', message, line, known ? `use ${quote(exact + suffix)}` : undefined);
   }
 }
 

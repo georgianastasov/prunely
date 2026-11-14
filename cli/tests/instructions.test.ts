@@ -156,6 +156,33 @@ test('case-mismatched links and imports suggest the exact path only when it can 
   );
 });
 
+test('a case fix keeps the link anchor or query as written, and is omitted when that suffix is uncertain', () => {
+  const differs = (written: string, exact: string) => `"${written}" differs in letter case from "${exact}"; most systems match paths exactly`;
+  assert.deepEqual(
+    messages({
+      '.git/': '',
+      'CLAUDE.md': [
+        '[guide](./Guide.md#top)',
+        '[raw](./Guide.md?plain=1)',
+        '[both](Docs/Setup.md?x=1#y)',
+        '[escaped](./Gui\\_de.md#top)',
+        `[long](./Guide.md#${'a'.repeat(60)})`,
+        '',
+      ].join('\n'),
+      'guide.md': '',
+      'gui_de.md': '',
+      'docs/setup.md': '',
+    }),
+    [
+      `CLAUDE.md:1: ${differs('./Guide.md', 'guide.md')} | fix: use "guide.md#top"`,
+      `CLAUDE.md:2: ${differs('./Guide.md', 'guide.md')} | fix: use "guide.md?plain=1"`,
+      `CLAUDE.md:3: ${differs('Docs/Setup.md', 'docs/setup.md')} | fix: use "docs/setup.md?x=1#y"`,
+      `CLAUDE.md:4: ${differs('./Gui_de.md', 'gui_de.md')}`,
+      `CLAUDE.md:5: ${differs('./Guide.md', 'guide.md')}`,
+    ],
+  );
+});
+
 test('flags links missing from both the file folder and the project root, never unverifiable ones', () => {
   assert.deepEqual(
     check({
