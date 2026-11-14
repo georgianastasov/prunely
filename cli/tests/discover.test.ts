@@ -1,0 +1,199 @@
+import assert from 'node:assert/strict';
+import { symlinkSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { test } from 'node:test';
+import { discover, type Discovery } from '../src/discover.js';
+import { tree } from './tree.js';
+
+function rel(root: string, path: string): string {
+  return relative(root, path).split(sep).join('/');
+}
+
+function list(root: string, discovery: Discovery): string[] {
+  return discovery.files.map((file) => {
+    const tags: string[] = [file.family];
+    if ('location' in file) tags.push(file.location);
+    if ('nearMiss' in file && file.nearMiss) tags.push('near-miss');
+    return `${tags.join(' ')}  ${rel(root, file.path)}`;
+  });
+}
+
+test('classifies files at recognized locations and ignores other Markdown', () => {
+  const root = tree({
+    'CLAUDE.md': '',
+    'AGENTS.md': '',
+    'README.md': '',
+    '.claude/CLAUDE.md': '',
+    '.claude/skills/review/SKILL.md': '',
+    '.claude/skills/review/reference.md': '',
+    '.claude/skills/SKILL.md': '',
+    '.claude/skills/review/nested/SKILL.md': '',
+    '.agents/skills/lint/SKILL.md': '',
+    '.claude/agents/reviewer.md': '',
+    'skills/orphan/SKILL.md': '',
+    'agents/orphan.md': '',
+    'docs/guide.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'skill .agents  .agents/skills/lint/SKILL.md',
+    'instructions  .claude/CLAUDE.md',
+    'agent .claude  .claude/agents/reviewer.md',
+    'skill .claude  .claude/skills/review/SKILL.md',
+    'instructions  AGENTS.md',
+    'instructions  CLAUDE.md',
+  ]);
+});
+
+test('finds files in nested directories', () => {
+  const root = tree({
+    'packages/app/CLAUDE.md': '',
+    'packages/app/.claude/agents/team/tester.md': '',
+    'packages/app/.claude/skills/deploy/SKILL.md': '',
+    'tests/fixtures/AGENTS.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'agent .claude  packages/app/.claude/agents/team/tester.md',
+    'skill .claude  packages/app/.claude/skills/deploy/SKILL.md',
+    'instructions  packages/app/CLAUDE.md',
+    'instructions  tests/fixtures/AGENTS.md',
+  ]);
+});
+
+test('recognizes Claude Code and portable plugin roots; only Claude Code plugins carry agents', () => {
+  const root = tree({
+    'claude/.claude-plugin/plugin.json': '{"name": "claude"}',
+    'claude/skills/one/SKILL.md': '',
+    'claude/agents/sub/two.md': '',
+    'claude/agents/three.md': '',
+    'portable/plugin.json': '﻿{"name": "portable"}',
+    'portable/skills/four/SKILL.md': '',
+    'portable/agents/five.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'agent plugin  claude/agents/sub/two.md',
+    'agent plugin  claude/agents/three.md',
+    'skill plugin  claude/skills/one/SKILL.md',
+    'skill plugin  portable/skills/four/SKILL.md',
+  ]);
+});
+
+test('does not treat invalid or misplaced manifests as plugin roots', () => {
+  const root = tree({
+    'broken/plugin.json': '{"name": ',
+    'broken/skills/a/SKILL.md': '',
+    'nameless/plugin.json': '{"version": "1.0.0"}',
+    'nameless/skills/a/SKILL.md': '',
+    'blank/plugin.json': '{"name": "  "}',
+    'blank/skills/a/SKILL.md': '',
+    'array/plugin.json': '["name"]',
+    'array/skills/a/SKILL.md': '',
+    'folder/.claude-plugin/plugin.json/': '',
+    'folder/agents/a.md': '',
+    'renamed/.claude-plugin/manifest.json': '{"name": "renamed"}',
+    'renamed/agents/a.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), []);
+});
+
+test('marks near-miss file names', () => {
+  const root = tree({
+    'claude.md': '',
+    'AGENT.md': '',
+    'AGENTS.local.md': '',
+    'docs/Agents.md': '',
+    'docs/agent.md': '',
+    'notes.md': '',
+    '.claude/skills/a/skill.md': '',
+    '.claude/skills/b/Skill.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'skill .claude near-miss  .claude/skills/a/skill.md',
+    'skill .claude near-miss  .claude/skills/b/Skill.md',
+    'instructions near-miss  AGENT.md',
+    'instructions near-miss  AGENTS.local.md',
+    'instructions near-miss  claude.md',
+    'instructions near-miss  docs/Agents.md',
+  ]);
+});
+
+test('skips .git and node_modules but scans fixtures, and scans a skipped directory given explicitly', () => {
+  const root = tree({
+    'CLAUDE.md': '',
+    '.git/CLAUDE.md': '',
+    'node_modules/pkg/CLAUDE.md': '',
+    'cli/node_modules/pkg/AGENTS.md': '',
+    'cli/tests/fixtures/CLAUDE.md': '',
+  });
+  const discovery = discover(root);
+  assert.deepEqual(list(root, discovery), ['instructions  CLAUDE.md', 'instructions  cli/tests/fixtures/CLAUDE.md']);
+  assert.deepEqual(
+    discovery.skipped.map((path) => rel(root, path)),
+    ['.git', 'cli/node_modules', 'node_modules'],
+  );
+
+  const explicit = join(root, 'node_modules');
+  assert.deepEqual(list(explicit, discover(explicit)), ['instructions  pkg/CLAUDE.md']);
+});
+
+test('does not follow directory symlinks, including a symlinked scan root', () => {
+  const root = tree({ 'real/CLAUDE.md': '' });
+  symlinkSync(join(root, 'real'), join(root, 'linked'), 'junction');
+
+  const discovery = discover(root);
+  assert.deepEqual(list(root, discovery), ['instructions  real/CLAUDE.md']);
+  assert.deepEqual(discovery.symlinks.map((path) => rel(root, path)), ['linked']);
+
+  const linkedRoot = discover(join(root, 'linked'));
+  assert.deepEqual(linkedRoot.files, []);
+  assert.deepEqual(linkedRoot.symlinks.map((path) => rel(root, path)), ['linked']);
+});
+
+test('does not follow file symlinks', (t) => {
+  const root = tree({ 'AGENTS.md': '' });
+  try {
+    symlinkSync(join(root, 'AGENTS.md'), join(root, 'CLAUDE.md'), 'file');
+  } catch {
+    t.skip('this system does not allow creating file symlinks');
+    return;
+  }
+  const discovery = discover(root);
+  assert.deepEqual(list(root, discovery), ['instructions  AGENTS.md']);
+  assert.deepEqual(discovery.symlinks.map((path) => rel(root, path)), ['CLAUDE.md']);
+});
+
+test('classifies a single file only from its own path, never from a plugin manifest above it', () => {
+  const root = tree({
+    '.claude/agents/a.md': '',
+    '.claude/skills/s/SKILL.md': '',
+    'pkg/CLAUDE.md': '',
+    'notes.md': '',
+    'plugin/.claude-plugin/plugin.json': '{"name": "plugin"}',
+    'plugin/agents/b.md': '',
+    'plugin/skills/t/SKILL.md': '',
+  });
+  const single = (path: string) => list(root, discover(join(root, path)));
+  assert.deepEqual(single('.claude/agents/a.md'), ['agent .claude  .claude/agents/a.md']);
+  assert.deepEqual(single('.claude/skills/s/SKILL.md'), ['skill .claude  .claude/skills/s/SKILL.md']);
+  assert.deepEqual(single('pkg/CLAUDE.md'), ['instructions  pkg/CLAUDE.md']);
+  assert.deepEqual(single('notes.md'), []);
+  assert.deepEqual(single('plugin/agents/b.md'), []);
+  assert.deepEqual(single('plugin/skills/t/SKILL.md'), []);
+});
+
+test('orders results by name, segment by segment, by character code', () => {
+  const root = tree({
+    '~/CLAUDE.md': '',
+    'a.b/CLAUDE.md': '',
+    'a-b/CLAUDE.md': '',
+    'a/CLAUDE.md': '',
+    '_/CLAUDE.md': '',
+    'Z/CLAUDE.md': '',
+  });
+  const expected = ['Z', '_', 'a', 'a-b', 'a.b', '~'].map((dir) => `instructions  ${dir}/CLAUDE.md`);
+  assert.deepEqual(list(root, discover(root)), expected);
+  assert.deepEqual(list(root, discover(root)), expected);
+});
+
+test('throws for a path that does not exist', () => {
+  assert.throws(() => discover(join(tree({}), 'missing')), /^Error: path not found: /);
+});
