@@ -59,7 +59,7 @@ export function checkInstructions(discovery: Discovery, cwd = process.cwd()): Fi
     checkLinks(path, links, discovery, fallbackRoot, report);
   }
 
-  checkCodexSize(loaded.filter((file) => !file.claude), discovery, report);
+  checkCodexSize(loaded.filter((file) => !file.claude && basename(dirname(file.path)) !== '.claude'), discovery, report);
   checkUnreadAgentsMd(loaded, discovery, fallbackRoot, report);
   return findings;
 }
@@ -137,10 +137,11 @@ function projectRoot(dir: string, discovery: Discovery, fallbackRoot: string | u
 function checkCodexSize(agentsFiles: Loaded[], discovery: Discovery, report: Report): void {
   const sizes = new Map(agentsFiles.map((file) => [dirname(file.path), file.size]));
   for (const file of agentsFiles) {
+    const top = projectRoot(dirname(file.path), discovery, discovery.root);
     let total = 0;
     for (let dir = dirname(file.path); ; dir = dirname(dir)) {
       total += sizes.get(dir) ?? 0;
-      if (dir === discovery.root || dir === dirname(dir)) break;
+      if (dir === top || dir === dirname(dir)) break;
     }
     const above = total - file.size;
     if (total <= codexDefaultBytes || above > codexDefaultBytes) continue;

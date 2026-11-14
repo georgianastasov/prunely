@@ -241,6 +241,27 @@ test('flags the AGENTS.md where Codex instructions first pass 32 KiB', () => {
   ]);
 });
 
+test('Codex size counts AGENTS.md files from the nearest .git down, and never .claude/AGENTS.md', () => {
+  const { root, findings } = run({
+    '.git/': '',
+    'AGENTS.md': 'a'.repeat(20 * 1024),
+    '.claude/AGENTS.md': `@missing.md\n${'b'.repeat(33 * 1024)}`,
+    'pkg/AGENTS.md': 'c'.repeat(13 * 1024),
+    'vendor/lib/.git/': '',
+    'vendor/lib/AGENTS.md': 'd'.repeat(13 * 1024),
+    'vendor/lib/big/AGENTS.md': 'e'.repeat(20 * 1024),
+    'mod/.git': 'gitdir: ../.git/modules/mod\n',
+    'mod/sub/AGENTS.md': 'f'.repeat(13 * 1024),
+  });
+  assert.deepEqual(findings.map((f) => `${where(root, f)} ${f.id}`).sort(), [
+    '.claude/AGENTS.md:1 instructions/import',
+    'pkg/AGENTS.md instructions/codex-size',
+    'vendor/lib/big/AGENTS.md instructions/codex-size',
+  ]);
+  assert.match(findings.find((f) => where(root, f) === 'vendor/lib/big/AGENTS.md')?.message ?? '', /reach 33\.0 KiB/);
+  assert.deepEqual(check({ 'AGENTS.md': 'a'.repeat(20 * 1024), '.claude/AGENTS.md': 'b'.repeat(13 * 1024) }), []);
+});
+
 test('a CLAUDE.md over 4 MiB is an error and is not read further', () => {
   assert.deepEqual(check({ 'CLAUDE.md': `[x](missing.md)\n${'x'.repeat(4 * 1024 * 1024)}` }), [
     'CLAUDE.md error instructions/file-size',
