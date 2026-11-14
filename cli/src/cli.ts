@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+const usage = 'Usage: prunely scan [path]';
+
+const help = `${usage}
+
+Audits AI coding-agent skills, subagent definitions, and instruction files
+(CLAUDE.md, AGENTS.md) in a directory or a single file. The path defaults
+to the current directory. No files are changed.
+
+Options:
+  --help     Show this help
+  --version  Show the version
+
+Exit codes:
+  0  No errors found
+  1  At least one error found
+  2  Prunely could not run
+`;
+
+function main(args: string[]): number {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { help: { type: 'boolean' }, version: { type: 'boolean' } },
+    });
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+
+  const { values, positionals } = parsed;
+  if (values.help || (!values.version && positionals.length === 0)) {
+    process.stdout.write(help);
+    return 0;
+  }
+  if (values.version) {
+    process.stdout.write(`${packageVersion()}\n`);
+    return 0;
+  }
+
+  const [command, ...paths] = positionals;
+  if (command !== 'scan') return fail(`unknown command '${command}'`);
+  if (paths.length > 1) return fail('scan takes at most one path');
+  return fail('scan is not implemented yet');
+}
+
+function fail(message: string): number {
+  process.stderr.write(`prunely: ${message}\n${usage}\n`);
+  return 2;
+}
+
+function packageVersion(): string {
+  const text = readFileSync(new URL('../../package.json', import.meta.url), 'utf8');
+  return (JSON.parse(text) as { version: string }).version;
+}
+
+process.exitCode = main(process.argv.slice(2));

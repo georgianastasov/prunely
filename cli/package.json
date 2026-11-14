@@ -1,0 +1,26 @@
+{
+  "name": "prunely",
+  "version": "0.1.0",
+  "description": "Deterministic audits for AI coding-agent skills, subagent definitions, and instruction files (CLAUDE.md, AGENTS.md).",
+  "type": "module",
+  "bin": {
+    "prunely": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test \"dist/tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^6.0.3"
+  }
+}
