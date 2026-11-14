@@ -64,7 +64,8 @@ Labels follow the documented consequence on the skill's platform:
 | Check | Claude Code | Portable | Basis |
 |---|---|---|---|
 | File is not named exactly `SKILL.md` (for example `skill.md`) | error | error | Spec |
-| No frontmatter, frontmatter not starting on line 1, or YAML that does not parse to a mapping (often an unquoted `: ` inside a value) | error | error | Spec; Claude Code loads the skill without its fields |
+| No frontmatter, frontmatter not starting on line 1, or YAML that does not parse to a mapping (for example an unterminated quote or a tab in the indentation) | error | error | Spec; Claude Code loads the skill without its fields |
+| A value with an unquoted `: `, such as `description: Use when: the user asks`. Strict YAML parsers reject it; Claude Code and lenient clients accept it | warning | warning | Spec; Agent Skills client implementation guide |
 | `description` missing or empty | error | error | Spec, Codex; Claude Code falls back to the first body line, so matching is unreliable |
 | `name` missing | — | error | Spec, Codex; Claude Code uses the folder name |
 | `name` with a character Claude Code refuses (control, zero-width, private-use, or direction-changing characters, irregular blanks, angle brackets), or starting with `anthropic-skills` outside a plugin | error | — | Claude Code |
@@ -138,12 +139,12 @@ Audited 2 skills with Claude Code rules: .claude/skills/review, .claude/skills/d
 
 Errors
 1. .claude/skills/review/SKILL.md:3 · error · Agent Skills specification (frontmatter)
-   The description contains an unquoted ": ", so the YAML does not parse and Claude Code loads the skill without a description.
+   The description opens a quote it never closes, so the YAML does not parse and Claude Code loads the skill without its name and description.
    --- a/.claude/skills/review/SKILL.md
    +++ b/.claude/skills/review/SKILL.md
    @@ -3 +3 @@
-   -description: Reviews pull requests. Use when: the user asks for a review.
-   +description: "Reviews pull requests. Use when: the user asks for a review."
+   -description: "Reviews pull requests. Use when the user asks for a review.
+   +description: "Reviews pull requests. Use when the user asks for a review."
 
 Suggestions (judgment)
 2. .claude/skills/deploy/SKILL.md:1 · suggestion · Claude Code skills (invocation control)
