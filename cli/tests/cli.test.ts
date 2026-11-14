@@ -25,6 +25,21 @@ test('--help prints the same help and exits 0', () => {
   const result = run(['--help']);
   assert.equal(result.status, 0);
   assert.equal(result.stdout, run([]).stdout);
+  assert.equal(run(['scan', '--help']).stdout, result.stdout);
+});
+
+test('help says what is checked, shows examples and options, explains exit codes, and states that nothing changes', () => {
+  const { stdout } = run(['--help']);
+  for (const expected of [
+    /skills \(SKILL\.md\), agents \(Claude Code\nsubagents\), and instruction files \(CLAUDE\.md, AGENTS\.md\)/,
+    /Prunely only reads files; it never\nchanges them\./,
+    /\nExamples:\n {2}prunely scan {18}Scan the current directory\n {2}prunely scan \.claude\/skills {3}Scan one folder\n {2}prunely scan CLAUDE\.md {8}Scan one file\n/,
+    /\nOptions:\n {2}--help {5}Show this help\n {2}--version {2}Show the version\n/,
+    /\n {2}0 {2}No errors; warnings alone do not fail\n {2}1 {2}At least one error\n {2}2 {2}Prunely could not run: /,
+  ]) {
+    assert.match(stdout, expected);
+  }
+  assert.ok(stdout.split('\n').every((line) => line.length <= 80));
 });
 
 test('--version prints the package version and exits 0', () => {
@@ -33,18 +48,32 @@ test('--version prints the package version and exits 0', () => {
   assert.equal(result.stdout, `${packageJson.version}\n`);
 });
 
-const usageErrors: [string[], RegExp][] = [
-  [['lint'], /^prunely: unknown command 'lint'\n/],
-  [['--fix'], /^prunely: Unknown option '--fix'/],
-  [['scan', 'a', 'b'], /^prunely: scan takes at most one path\n/],
+const project = tree({ 'CLAUDE.md': '# Project\n', 'my docs/': '', 'can/': '' });
+const usageErrors: [string[], string, string?][] = [
+  [['lint'], "unknown command 'lint'"],
+  [['scna'], "unknown command 'scna'", 'prunely scan'],
+  [['Sacn', 'docs'], "unknown command 'Sacn'", 'prunely scan docs'],
+  [['scna', 'a\u001b[2J'], "unknown command 'scna'", 'prunely scan a\\u001b[2J'],
+  [['.'], "unknown command '.'", 'prunely scan .'],
+  [['CLAUDE.md'], "unknown command 'CLAUDE.md'", 'prunely scan CLAUDE.md'],
+  [['my docs'], "unknown command 'my docs'", 'prunely scan "my docs"'],
+  [['can'], "unknown command 'can'"],
+  [['.', 'extra'], "unknown command '.'"],
+  [['--json'], "unknown option '--json'"],
+  [['scan', '--json'], "unknown option '--json'"],
+  [['scan', '-x', '.'], "unknown option '-x'"],
+  [['--help=yes'], "option '--help' does not take a value"],
+  [['scan', 'a', 'b'], 'scan takes one path, but got 2'],
 ];
 
-for (const [args, message] of usageErrors) {
-  test(`'${args.join(' ')}' is a usage error that exits 2`, () => {
-    const result = run(args);
+for (const [args, message, suggestion] of usageErrors) {
+  test(`'${args.join(' ')}' is a usage error that exits 2${suggestion ? ` and suggests '${suggestion}'` : ''}`, () => {
+    const result = run(args, project);
     assert.equal(result.status, 2);
-    assert.match(result.stderr, message);
-    assert.match(result.stderr, /Usage: prunely scan \[path\]\n$/);
+    assert.equal(
+      result.stderr,
+      `prunely: ${message}\n${suggestion ? `Did you mean: ${suggestion}\n` : ''}Run 'prunely --help' for usage.\n`,
+    );
     assert.equal(result.stdout, '');
   });
 }

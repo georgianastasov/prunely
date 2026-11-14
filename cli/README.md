@@ -19,7 +19,7 @@ npx prunely --help
 npx prunely --version
 ```
 
-There are no other commands, flags, or configuration files.
+There are no other commands, flags, or configuration files. A mistyped command or option exits with code 2 and a one-line error; when the intended command is clear, such as `prunely .`, the message suggests it (`prunely scan .`).
 
 ## Output
 
@@ -60,7 +60,7 @@ Each finding gives the file and line, a label, a check ID, and what is wrong and
 | Family | Recognized locations |
 |---|---|
 | Skills | `skills/<name>/SKILL.md` under `.claude/`, `.agents/`, or a plugin root |
-| Subagents | `.claude/agents/**/*.md`, and `agents/**/*.md` under a Claude Code plugin root |
+| Agents (Claude Code subagents) | `.claude/agents/**/*.md`, and `agents/**/*.md` under a Claude Code plugin root |
 | Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md` in any folder |
 
 - A plugin root is a folder with a Claude Code manifest (`.claude-plugin/plugin.json`), a portable manifest (`plugin.json`), or both. A manifest counts only if it is a JSON object with a non-empty `name`.
@@ -70,7 +70,7 @@ Each finding gives the file and line, a label, a check ID, and what is wrong and
 
 ## Checks
 
-27 checks: 11 for skills, 8 for subagents, and 8 for instruction files.
+27 checks: 11 for skills, 8 for agents, and 8 for instruction files.
 
 ### Skills
 
@@ -99,9 +99,9 @@ The label depends on which clients read the skill:
 | `skill/missing-file` | warning | warning | A link to a file that does not exist in the skill folder |
 | `skill/reference-path` | warning | warning | A link with backslashes, an absolute path, or `../` that leaves the skill folder |
 
-### Subagents
+### Agents
 
-These are Claude Code checks. Plugin agents are agents under a Claude Code manifest, including plugins that also have a portable one.
+These check Claude Code subagent definitions. Plugin agents are agents under a Claude Code manifest, including plugins that also have a portable one.
 
 | ID | Project | Plugin | Reports |
 |---|---|---|---|

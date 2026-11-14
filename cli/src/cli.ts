@@ -1,44 +1,43 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { checkAgents } from './checks/agents.js';
 import { checkInstructions } from './checks/instructions.js';
 import { checkSkills } from './checks/skills.js';
 import { discover, type Discovery } from './discover.js';
-import type { Finding } from './finding.js';
+import { closest, type Finding } from './finding.js';
 import { display, exitCode, formatReport, sanitize } from './report.js';
 
-const usage = 'Usage: prunely scan [path]';
+const help = `Usage: prunely scan [path]
 
-const help = `${usage}
+Reports verified problems in skills (SKILL.md), agents (Claude Code
+subagents), and instruction files (CLAUDE.md, AGENTS.md), such as invalid
+frontmatter and broken references. Prunely only reads files; it never
+changes them.
 
-Audits AI coding-agent skills, subagent definitions, and instruction files
-(CLAUDE.md, AGENTS.md) in a directory or a single file. The path defaults
-to the current directory. No files are changed.
+Examples:
+  prunely scan                  Scan the current directory
+  prunely scan .claude/skills   Scan one folder
+  prunely scan CLAUDE.md        Scan one file
 
 Options:
   --help     Show this help
   --version  Show the version
 
 Exit codes:
-  0  No errors found
-  1  At least one error found
-  2  Prunely could not run
+  0  No errors; warnings alone do not fail
+  1  At least one error
+  2  Prunely could not run: bad arguments, a missing path, or an unreadable file
 `;
 
 function main(args: string[]): number {
-  let parsed;
-  try {
-    parsed = parseArgs({
-      args,
-      allowPositionals: true,
-      options: { help: { type: 'boolean' }, version: { type: 'boolean' } },
-    });
-  } catch (error) {
-    return usageError(error instanceof Error ? error.message : String(error));
+  const { values, positionals, tokens } = parseArgs({ args, allowPositionals: true, strict: false, tokens: true });
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue;
+    if (token.name !== 'help' && token.name !== 'version') return usageError(`unknown option '${token.rawName}'`);
+    if (token.value !== undefined) return usageError(`option '${token.rawName}' does not take a value`);
   }
 
-  const { values, positionals } = parsed;
   if (values.help || (!values.version && positionals.length === 0)) {
     process.stdout.write(help);
     return 0;
@@ -49,9 +48,24 @@ function main(args: string[]): number {
   }
 
   const [command, ...paths] = positionals;
-  if (command !== 'scan') return usageError(`unknown command '${command}'`);
-  if (paths.length > 1) return usageError('scan takes at most one path');
+  if (command !== 'scan') return usageError(`unknown command '${command}'`, scanSuggestion(command, paths));
+  if (paths.length > 1) return usageError(`scan takes one path, but got ${paths.length}`);
   return scan(paths[0] ?? '.');
+}
+
+function scanSuggestion(command: string, paths: string[]): string | undefined {
+  const typo = paths.length <= 1 && closest(command, ['scan']) !== undefined;
+  const path = paths.length === 0 && exists(command);
+  if (typo === path) return undefined;
+  return `prunely scan${(typo ? paths : [command]).map((arg) => ` ${/\s/.test(arg) ? `"${arg}"` : arg}`).join('')}`;
+}
+
+function exists(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 function scan(target: string): number {
@@ -75,8 +89,9 @@ function scanError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function usageError(message: string): number {
-  return fail(message, `${usage}\n`);
+function usageError(message: string, suggestion?: string): number {
+  const didYouMean = suggestion === undefined ? '' : `Did you mean: ${sanitize(suggestion)}\n`;
+  return fail(message, `${didYouMean}Run 'prunely --help' for usage.\n`);
 }
 
 function fail(message: string, hint = ''): number {
