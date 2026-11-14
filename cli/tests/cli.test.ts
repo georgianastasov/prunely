@@ -55,9 +55,27 @@ test('scan defaults to the current directory and reports skipped directories', (
   assert.equal(result.status, 0);
   assert.equal(
     result.stdout,
-    'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNot checked yet: 1 agent definition, 1 instruction file\nNo files changed.\n',
+    'Prunely — scanned 2 files\nSkipped: node_modules/\n\nNot checked yet: 1 instruction file\nNo issues found in the checked files. No files changed.\n',
   );
   assert.equal(result.stderr, '');
+});
+
+test('scan checks agents and still lists unchecked instruction files', () => {
+  const root = tree({ '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nReview code.\n', 'CLAUDE.md': '' });
+  const result = run(['scan'], root);
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stdout,
+    [
+      'Prunely — scanned 2 files',
+      '',
+      '.claude/agents/reviewer.md:1  error    agent/description  No description; Claude Code skips this agent',
+      '',
+      'Not checked yet: 1 instruction file',
+      '1 error, 0 warnings. No files changed.',
+      '',
+    ].join('\n'),
+  );
 });
 
 test('scan accepts a single file', () => {

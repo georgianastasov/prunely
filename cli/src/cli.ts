@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { checkAgents } from './checks/agents.js';
 import { checkSkills } from './checks/skills.js';
 import { discover, type Discovery, type Family } from './discover.js';
 import type { Finding } from './finding.js';
@@ -57,12 +58,12 @@ function scan(target: string): number {
   let findings: Finding[];
   try {
     discovery = discover(target);
-    findings = checkSkills(discovery);
+    findings = [...checkSkills(discovery), ...checkAgents(discovery)];
   } catch (error) {
     return fail(error instanceof Error ? error.message : String(error));
   }
 
-  const checked = new Set<Family>(['skill']);
+  const checked = new Set<Family>(['skill', 'agent']);
   process.stdout.write(formatReport(discovery, process.cwd(), findings, checked));
   return exitCode(findings);
 }
