@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
 import type { DiscoveredFile, Discovery } from '../discover.js';
-import { quote, type Finding, type Label } from '../finding.js';
+import { closest, quote, type Finding, type Label } from '../finding.js';
 import { parseFrontmatter, splitLines, type Field } from '../parse.js';
 
 type Agent = Extract<DiscoveredFile, { family: 'agent' }>;
-type Report = (label: Label, id: string, message: string, line?: number) => void;
+type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
 
 interface NamedAgent {
   agent: Agent;
@@ -47,8 +47,8 @@ export function checkAgents(discovery: Discovery): Finding[] {
   const named: NamedAgent[] = [];
   for (const file of discovery.files) {
     if (file.family !== 'agent') continue;
-    const report: Report = (label, id, message, line) => {
-      findings.push({ path: file.path, line, label, id, message });
+    const report: Report = (label, id, message, line, fix) => {
+      findings.push({ path: file.path, line, label, id, message, fix });
     };
     const name = checkAgent(file, report);
     if (name) named.push({ agent: file, ...name });
@@ -133,7 +133,15 @@ function invalidName(value: unknown): string | undefined {
 function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report): void {
   for (const [key, field] of fields) {
     if (!documentedFields.has(key)) {
-      report('warning', 'agent/unknown-field', `${quote(key)} is not a documented subagent field, so Claude Code ignores it`, field.line);
+      const suggestion = closest(key, documentedFields);
+      const allTools = suggestion === 'tools' && !fields.has('tools') && !fields.has('disallowedTools');
+      report(
+        'warning',
+        'agent/unknown-field',
+        `${quote(key)} is not a documented subagent field, so Claude Code ignores it${allTools ? ' and the agent can use every tool' : ''}`,
+        field.line,
+        suggestion && `did you mean ${quote(suggestion)}?`,
+      );
     } else if (plugin && pluginIgnoredFields.has(key)) {
       report('warning', 'agent/plugin-ignored-field', `${quote(key)} is ignored in plugin agents`, field.line);
     }
@@ -150,9 +158,17 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
   for (const [key, allowed] of allowedValues) {
     const field = fields.get(key);
     if (!field || (plugin && pluginIgnoredFields.has(key))) continue;
-    if (!(typeof field.value === 'string' && allowed.includes(field.value))) {
-      report('warning', 'agent/field-value', `${key} must be one of ${allowed.join(', ')}`, field.line);
-    }
+    const { value } = field;
+    if (typeof value === 'string' && allowed.includes(value)) continue;
+    const shown = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? ` ${quote(String(value))}` : '';
+    const suggestion = typeof value === 'string' ? closest(value, allowed) : undefined;
+    report(
+      'warning',
+      'agent/field-value',
+      `${key}${shown} is not a documented value`,
+      field.line,
+      suggestion ? `did you mean ${quote(suggestion)}?` : `use one of ${allowed.join(', ')}`,
+    );
   }
 
   const window = fields.get('autoCompactWindow');

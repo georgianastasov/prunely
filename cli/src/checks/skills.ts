@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { caseVariant, pathStatus, type DiscoveredFile, type Discovery } from '../discover.js';
-import { quote, type Finding, type Label } from '../finding.js';
+import { closest, quote, type Finding, type Label } from '../finding.js';
 import { parseFrontmatter, scanMarkdown, splitLines, type Field, type Frontmatter } from '../parse.js';
 
 type Skill = Extract<DiscoveredFile, { family: 'skill' }>;
-type Report = (label: Label, id: string, message: string, line?: number) => void;
+type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
 
+const validName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const portableLocations = new Set<Skill['location']>(['.agents', 'portable-plugin', 'dual-plugin']);
 const claudeCodeLocations = new Set<Skill['location']>(['.claude', 'plugin', 'dual-plugin']);
 const specFields = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
@@ -40,8 +41,8 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
   if (skill.nearMiss && hasExactFile) return [];
 
   const findings: Finding[] = [];
-  const report: Report = (label, id, message, line) => {
-    findings.push({ path: skill.path, line, label, id, message });
+  const report: Report = (label, id, message, line, fix) => {
+    findings.push({ path: skill.path, line, label, id, message, fix });
   };
   const portable = portableLocations.has(skill.location);
   const claudeCode = claudeCodeLocations.has(skill.location);
@@ -58,8 +59,11 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
 
   const frontmatter = parseFrontmatter(text);
   if (frontmatter.status === 'ok') {
-    if (frontmatter.unquotedColonLine) {
-      report('warning', 'skill/frontmatter', 'A value has an unquoted ": "; Claude Code and lenient tools accept it, strict YAML parsers reject it', frontmatter.unquotedColonLine);
+    const colonLine = frontmatter.unquotedColonLine;
+    if (colonLine) {
+      const key = [...frontmatter.fields].find(([, field]) => field.line === colonLine)?.[0];
+      const subject = key === undefined ? 'A value' : `The ${quote(key)} value`;
+      report('warning', 'skill/frontmatter', `${subject} has an unquoted ": "; Claude Code and lenient tools accept it, strict YAML parsers reject it`, colonLine, 'put the value in quotes');
     }
     checkName(frontmatter.fields.get('name'), basename(folder), portable, claudeCode, report);
     checkDescription(frontmatter.fields.get('description'), report);
@@ -77,7 +81,7 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
 function checkFrontmatter(frontmatter: Exclude<Frontmatter, { status: 'ok' }>, report: Report): void {
   const id = 'skill/frontmatter';
   if (frontmatter.status === 'none' && frontmatter.delimiterLine) {
-    report('error', id, 'Frontmatter must start on line 1; Claude Code reads the whole file as skill content', frontmatter.delimiterLine);
+    report('error', id, 'Frontmatter must start on line 1; Claude Code reads the whole file as skill content', frontmatter.delimiterLine, 'remove the blank lines above the opening ---');
   } else if (frontmatter.status === 'none') {
     report('error', id, 'No YAML frontmatter, so the skill has no name or description fields', 1);
   } else if (frontmatter.status === 'unclosed') {
@@ -97,25 +101,29 @@ function checkName(
   report: Report,
 ): void {
   const id = 'skill/name';
+  const folderIsName = validName.test(folderName) && folderName.length <= 64;
   if (!field || field.value === null || (typeof field.value === 'string' && field.value.trim() === '')) {
-    if (portable) report('error', id, 'No name; the Agent Skills spec and Codex require one', field?.line ?? 1);
+    const fix = folderIsName ? `add name: ${folderName}` : undefined;
+    if (portable) report('error', id, 'No name; the Agent Skills spec and Codex require one', field?.line ?? 1, fix);
     return;
   }
 
   const { value, line } = field;
   if (typeof value !== 'string') return report('warning', id, 'name must be a string', line);
+  const normalized = value.trim().toLowerCase().replace(/[\s_-]+/g, '-').replace(/^-|-$/g, '');
+  const fix = folderIsName && normalized === folderName ? `use name: ${folderName}` : undefined;
   if (claudeCode && (/[<>\p{Cc}\p{Cf}\p{Co}\p{Cn}]/u.test(value) || /^\s|\s$|\s\s|[^\S ]/u.test(value))) {
-    return report('error', id, `name ${quote(value)} has characters Claude Code refuses, so the skill does not load`, line);
+    return report('error', id, `name ${quote(value)} has characters Claude Code refuses, so the skill does not load`, line, fix);
   }
   const length = [...value].length;
   if (length > 64) return report('warning', id, `name is ${length} characters; the Agent Skills spec allows 64`, line);
   if (!/^[a-z0-9-]+$/.test(value)) {
     return /^[\p{Ll}\p{Nd}-]+$/u.test(value)
       ? report('warning', id, `name ${quote(value)} has non-ASCII letters; some tools accept only a-z, 0-9, and hyphens`, line)
-      : report('warning', id, `name ${quote(value)} may use only lowercase letters, digits, and hyphens`, line);
+      : report('warning', id, `name ${quote(value)} may use only lowercase letters, digits, and hyphens`, line, fix);
   }
   if (/^-|-$|--/.test(value)) {
-    return report('warning', id, `name ${quote(value)} must not start or end with a hyphen or contain two in a row`, line);
+    return report('warning', id, `name ${quote(value)} must not start or end with a hyphen or contain two in a row`, line, fix);
   }
   if (value !== folderName) {
     report('warning', 'skill/name-mismatch', `name ${quote(value)} does not match the folder name ${quote(folderName)}`, line);
@@ -155,7 +163,14 @@ function checkFieldNames(fields: Map<string, Field>, portable: boolean, report: 
   for (const [key, field] of fields) {
     if (specFields.has(key)) continue;
     if (!claudeCodeFields.has(key)) {
-      report('warning', 'skill/unknown-field', `${quote(key)} is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it`, field.line);
+      const suggestion = closest(key, [...specFields, ...claudeCodeFields]);
+      report(
+        'warning',
+        'skill/unknown-field',
+        `${quote(key)} is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it`,
+        field.line,
+        suggestion && `did you mean ${quote(suggestion)}?`,
+      );
     } else if (portable) {
       report('warning', 'skill/non-portable-field', `${quote(key)} is a Claude Code field; other tools that load this skill ignore or reject it`, field.line);
     }

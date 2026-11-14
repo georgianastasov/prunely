@@ -4,7 +4,7 @@ import { caseVariant, pathStatus, type Discovery } from '../discover.js';
 import { quote, type Finding, type Label } from '../finding.js';
 import { scanMarkdown, splitLines, type Import, type Link } from '../parse.js';
 
-type Report = (path: string, label: Label, id: string, message: string, line?: number) => void;
+type Report = (path: string, label: Label, id: string, message: string, line?: number, fix?: string) => void;
 
 interface Loaded {
   path: string;
@@ -20,8 +20,8 @@ const usuallyAbsent = new Set(['node_modules', 'dist', 'build', 'out', 'coverage
 
 export function checkInstructions(discovery: Discovery, cwd = process.cwd()): Finding[] {
   const findings: Finding[] = [];
-  const report: Report = (path, label, id, message, line) => {
-    findings.push({ path, line, label, id, message });
+  const report: Report = (path, label, id, message, line, fix) => {
+    findings.push({ path, line, label, id, message, fix });
   };
   const loaded: Loaded[] = [];
   const subdirectoryOfCwd = relative(cwd, discovery.root) !== '' && contains(cwd, discovery.root);
@@ -178,18 +178,21 @@ function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, fallbackRoo
     if (connected) continue;
 
     const nearest = suppressors.reduce((a, b) => (claudeScope(b.path).length > claudeScope(a.path).length ? b : a));
+    const nearestName = quote(posix(relative(dirname(agents.path), nearest.path)));
     // Importing into a CLAUDE.md higher up would apply this folder's rules everywhere below that CLAUDE.md.
     const fix =
       claudeScope(nearest.path) === scope
-        ? `; import it there with @${posix(relative(dirname(nearest.path), agents.path))}`
+        ? `add @${posix(relative(dirname(nearest.path), agents.path))} to ${nearestName}`
         : caseVariant(discovery, join(dirname(agents.path), 'CLAUDE.md'))
-          ? ''
-          : '; to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md';
+          ? undefined
+          : 'to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md';
     report(
       agents.path,
       'warning',
       'instructions/agents-md-unread',
-      `By default, Claude Code reads ${quote(posix(relative(dirname(agents.path), nearest.path)))} instead of this file${fix}`,
+      `By default, Claude Code reads ${nearestName} instead of this file`,
+      undefined,
+      fix,
     );
   }
 }

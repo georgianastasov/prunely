@@ -132,6 +132,36 @@ test('a missing name fails only portable clients; refused characters fail only C
   );
 });
 
+test('name, frontmatter, and field findings suggest a fix only when one correction is certain', () => {
+  const root = tree({
+    '.agents/skills/upper/SKILL.md': skill('Upper'),
+    '.agents/skills/spaced-out/SKILL.md': skill('"Spaced_Out "'),
+    '.agents/skills/hyphen/SKILL.md': skill('-hyphen'),
+    '.agents/skills/other/SKILL.md': skill('Different'),
+    '.agents/skills/missing/SKILL.md': `---\ndescription: ${description}\n---\n`,
+    '.agents/skills/Bad Folder/SKILL.md': `---\ndescription: ${description}\n---\n`,
+    '.agents/skills/colon/SKILL.md': `---\nname: colon\ndescription: Use when: the user asks\n---\n`,
+    '.agents/skills/late/SKILL.md': `\n\n${skill('late')}`,
+    '.agents/skills/typo/SKILL.md': skill('typo', 'dissable-model-invocation: true\nversion: 2\n'),
+  });
+  const lines = checkSkills(discover(root))
+    .filter((f) => f.id !== 'skill/non-portable-field')
+    .map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line} ${f.message}${f.fix ? ` | fix: ${f.fix}` : ''}`)
+    .sort();
+  assert.deepEqual(lines, [
+    '.agents/skills/Bad Folder/SKILL.md:1 No name; the Agent Skills spec and Codex require one',
+    '.agents/skills/colon/SKILL.md:3 The "description" value has an unquoted ": "; Claude Code and lenient tools accept it, strict YAML parsers reject it | fix: put the value in quotes',
+    '.agents/skills/hyphen/SKILL.md:2 name "-hyphen" must not start or end with a hyphen or contain two in a row | fix: use name: hyphen',
+    '.agents/skills/late/SKILL.md:3 Frontmatter must start on line 1; Claude Code reads the whole file as skill content | fix: remove the blank lines above the opening ---',
+    '.agents/skills/missing/SKILL.md:1 No name; the Agent Skills spec and Codex require one | fix: add name: missing',
+    '.agents/skills/other/SKILL.md:2 name "Different" may use only lowercase letters, digits, and hyphens',
+    '.agents/skills/spaced-out/SKILL.md:2 name "Spaced_Out " may use only lowercase letters, digits, and hyphens | fix: use name: spaced-out',
+    '.agents/skills/typo/SKILL.md:4 "dissable-model-invocation" is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it | fix: did you mean "disable-model-invocation"?',
+    '.agents/skills/typo/SKILL.md:5 "version" is not an Agent Skills or Claude Code field; Claude Code ignores it and stricter tools reject it',
+    '.agents/skills/upper/SKILL.md:2 name "Upper" may use only lowercase letters, digits, and hyphens | fix: use name: upper',
+  ]);
+});
+
 test('a missing or empty description is an error everywhere; an over-long one is a warning', () => {
   assert.deepEqual(
     check({

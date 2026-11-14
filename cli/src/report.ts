@@ -36,6 +36,7 @@ function formatFindings(findings: Finding[], cwd: string): string[] {
       label: finding.label,
       id: finding.id,
       message: sanitize(finding.message),
+      fix: finding.fix === undefined ? undefined : sanitize(finding.fix),
     }))
     .sort(
       (a, b) =>
@@ -45,9 +46,10 @@ function formatFindings(findings: Finding[], cwd: string): string[] {
   const location = (row: (typeof rows)[number]) => (row.line > 0 ? `${row.path}:${row.line}` : row.path);
   const locationWidth = Math.max(...rows.map((row) => location(row).length));
   const idWidth = Math.max(...rows.map((row) => row.id.length));
-  return rows.map((row) =>
+  return rows.flatMap((row) => [
     [location(row).padEnd(locationWidth), row.label.padEnd(7), row.id.padEnd(idWidth), row.message].join('  '),
-  );
+    ...(row.fix === undefined ? [] : [`  fix: ${row.fix}`]),
+  ]);
 }
 
 function summary(fileCount: number, findings: Finding[]): string {

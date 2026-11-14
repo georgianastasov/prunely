@@ -49,6 +49,26 @@ test('sorts findings by path, line, ID, and message, aligns columns, and counts 
   assert.equal(exitCode(findings), 1);
 });
 
+test('prints a fix on its own indented line under its finding, escaped like messages', () => {
+  const findings = [
+    { ...finding('CLAUDE.md', 'warning', 'instructions/import', 'Missing import', 2), fix: 'add @a\u001bb.md' },
+    finding('CLAUDE.md', 'warning', 'instructions/length', 'Too long', 9),
+  ];
+  assert.equal(
+    formatReport(discovery(['CLAUDE.md']), cwd, findings),
+    [
+      'Prunely — scanned 1 file',
+      '',
+      'CLAUDE.md:2  warning  instructions/import  Missing import',
+      '  fix: add @a\\u001bb.md',
+      'CLAUDE.md:9  warning  instructions/length  Too long',
+      '',
+      '0 errors, 2 warnings. No files changed.',
+      '',
+    ].join('\n'),
+  );
+});
+
 test('warnings alone exit 0 and singular counts read naturally', () => {
   const warnings = [finding('CLAUDE.md', 'warning', 'instructions/length', 'Too long', 1)];
   assert.match(formatReport(discovery(['CLAUDE.md']), cwd, warnings), /\n0 errors, 1 warning\. No files changed\.\n$/);

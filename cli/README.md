@@ -28,10 +28,13 @@ Prunely — scanned 4 files
 Skipped: .git/
 
 .claude/agents/reviewer.md:1   error    agent/description              No description; Claude Code skips this agent
-.claude/agents/reviewer.md:3   warning  agent/unknown-field            "tool" is not a documented subagent field, so Claude Code ignores it
+.claude/agents/reviewer.md:3   warning  agent/unknown-field            "tool" is not a documented subagent field, so Claude Code ignores it and the agent can use every tool
+  fix: did you mean "tools"?
 .claude/skills/pdf/SKILL.md:2  warning  skill/name                     name "PDF" may use only lowercase letters, digits, and hyphens
+  fix: use name: pdf
 .claude/skills/pdf/SKILL.md:5  warning  skill/missing-file             "forms.md" does not exist in the skill folder
-AGENTS.md                      warning  instructions/agents-md-unread  By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md
+AGENTS.md                      warning  instructions/agents-md-unread  By default, Claude Code reads "CLAUDE.md" instead of this file
+  fix: add @AGENTS.md to "CLAUDE.md"
 CLAUDE.md:2                    warning  instructions/import            Import "docs/conventions.md" does not exist, so nothing is imported
 
 1 error, 5 warnings. No files changed.
@@ -39,7 +42,7 @@ CLAUDE.md:2                    warning  instructions/import            Import "d
 
 A clean scan ends with `No issues found. No files changed.`
 
-Each finding gives the file and line, a label, a check ID, and what is wrong and why. Findings are sorted by path, line, and check ID. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
+Each finding gives the file and line, a label, a check ID, and what is wrong and why. When one correction is certain, an indented `fix:` line below the finding says what to change. Findings are sorted by path, line, and check ID. Paths are relative to the working directory and use forward slashes on every system. Control characters from file names or contents are printed as escapes such as `\u001b`.
 
 | Label | Meaning |
 |---|---|

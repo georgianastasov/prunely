@@ -112,6 +112,26 @@ test('flags undocumented values, unknown fields, and specifiers in disallowedToo
   );
 });
 
+test('field typos and undocumented values name the value and suggest a fix only when it is unambiguous', () => {
+  const root = tree({
+    '.claude/agents/typo.md': agent('typo', 'tool: Read\ndisallowed-tools: Write\nversion: 2\n'),
+    '.claude/agents/scoped.md': agent('scoped', 'tool: Read\ndisallowedTools: Write\n'),
+    '.claude/agents/values.md': agent('values', 'permissionMode: yolo\nmemory: Project\neffort: 3\n'),
+  });
+  const lines = checkAgents(discover(root))
+    .map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line} ${f.message}${f.fix ? ` | fix: ${f.fix}` : ''}`)
+    .sort();
+  assert.deepEqual(lines, [
+    '.claude/agents/scoped.md:4 "tool" is not a documented subagent field, so Claude Code ignores it | fix: did you mean "tools"?',
+    '.claude/agents/typo.md:4 "tool" is not a documented subagent field, so Claude Code ignores it and the agent can use every tool | fix: did you mean "tools"?',
+    '.claude/agents/typo.md:5 "disallowed-tools" is not a documented subagent field, so Claude Code ignores it | fix: did you mean "disallowedTools"?',
+    '.claude/agents/typo.md:6 "version" is not a documented subagent field, so Claude Code ignores it',
+    '.claude/agents/values.md:4 permissionMode "yolo" is not a documented value | fix: use one of default, acceptEdits, auto, dontAsk, bypassPermissions, plan, manual',
+    '.claude/agents/values.md:5 memory "Project" is not a documented value | fix: did you mean "project"?',
+    '.claude/agents/values.md:6 effort "3" is not a documented value | fix: use one of low, medium, high, xhigh, max',
+  ]);
+});
+
 test('plugin agents, including dual-manifest plugins, report fields Claude Code ignores there once', () => {
   assert.deepEqual(
     check({

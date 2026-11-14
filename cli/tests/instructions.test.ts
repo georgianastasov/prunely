@@ -22,7 +22,7 @@ function check(files: Record<string, string>, target = ''): string[] {
 
 function messages(files: Record<string, string>): string[] {
   const { root, findings } = run(files);
-  return findings.map((f) => `${where(root, f)}: ${f.message}`).sort();
+  return findings.map((f) => `${where(root, f)}: ${f.message}${f.fix ? ` | fix: ${f.fix}` : ''}`).sort();
 }
 
 test('clean CLAUDE.md and AGENTS.md files produce no findings', () => {
@@ -164,7 +164,7 @@ test('without .git, the scan root counts as the project root, as for a downloade
       'AGENTS.md': '# Shared\n',
     }),
     [
-      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
+      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file | fix: add @AGENTS.md to "CLAUDE.md"',
       'CLAUDE.md:1: "docs/gone.md" does not exist',
     ],
   );
@@ -199,16 +199,16 @@ test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folde
       'docs/AGENTS.md': '# Docs rules\n',
     }),
     [
-      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
+      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file | fix: add @AGENTS.md to "CLAUDE.md"',
       'docs/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file',
       'docs/claude.md: Named "claude.md"; tools look for exactly CLAUDE.md, so case-sensitive systems do not load it',
-      'lib/AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file; import it there with @AGENTS.md',
-      'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file; to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
-      'pkg/deep/AGENTS.md: By default, Claude Code reads "../../CLAUDE.md" instead of this file; to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
+      'lib/AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file | fix: add @AGENTS.md to "CLAUDE.md"',
+      'pkg/AGENTS.md: By default, Claude Code reads "../CLAUDE.md" instead of this file | fix: to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
+      'pkg/deep/AGENTS.md: By default, Claude Code reads "../../CLAUDE.md" instead of this file | fix: to load it for this folder only, add a CLAUDE.md beside it containing @AGENTS.md',
     ],
   );
   assert.deepEqual(messages({ '.git/': '', '.claude/CLAUDE.md': '# Project\n', 'AGENTS.md': '# Shared\n' }), [
-    'AGENTS.md: By default, Claude Code reads ".claude/CLAUDE.md" instead of this file; import it there with @../AGENTS.md',
+    'AGENTS.md: By default, Claude Code reads ".claude/CLAUDE.md" instead of this file | fix: add @../AGENTS.md to ".claude/CLAUDE.md"',
   ]);
   assert.deepEqual(
     check({
