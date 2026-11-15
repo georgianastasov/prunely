@@ -54,7 +54,7 @@ CLAUDE.md:2  warning  instructions/import
 No files changed.
 ```
 
-A clean scan ends with `No issues found.` and `No files changed.`, with no separator.
+A clean scan ends with `No issues found.` and `No files changed.`, with no separator. When the scan contains no `.git` and that leaves checks unverified, the header adds one plain line, `Project root unknown: …` (see [Limitations](#limitations)).
 
 On a terminal, `error` is red, `warning` is yellow, `fix:` is cyan, `No issues found.` is green, and the header's `Prunely` is bold; everything else keeps your terminal's default color. Output that is piped, redirected to a file, or written to a CI log is plain text. Set `NO_COLOR` to turn colors off, or `FORCE_COLOR` (any value except `0` or `false`) to keep them in a pipe. With colors removed, the text is identical.
 
@@ -140,12 +140,12 @@ A project file with no frontmatter, or whose frontmatter sets no documented agen
 | ID | Label | Reports |
 |---|---|---|
 | `instructions/file-name` | warning | A case variant such as `claude.md` or `Agents.md`, `AGENT.md`, or `AGENTS.local.md` (which neither Claude Code nor Codex reads), when the correctly named file is not beside it |
-| `instructions/agents-md-unread` | warning | An `AGENTS.md` with a non-empty `CLAUDE.md` or `.claude/CLAUDE.md` in its folder or above, so by default Claude Code reads that instead. Not reported when one of those imports it within four hops, has identical content, or is a symlink |
+| `instructions/agents-md-unread` | warning | An `AGENTS.md` with a non-empty `CLAUDE.md` or `.claude/CLAUDE.md` in its folder or above, so by default Claude Code reads that instead. Not reported when one of those imports it within four hops, has identical content, or is a symlink, or when the project root is unknown |
 | `instructions/codex-size` | warning | The `AGENTS.md` at which the files from the nearest folder with `.git` (or else the scan root) down first pass Codex's default 32 KiB limit. `.claude/AGENTS.md` is not counted |
 | `instructions/file-size` | error | A file over 4 MiB, which Claude Code skips entirely |
 | `instructions/empty` | warning | Only whitespace, or for `CLAUDE.md` only HTML comments, which Claude Code strips |
 | `instructions/import` | warning | A path-like `@` import outside code that is quoted or does not exist relative to the importing file. `@types/node`, `@alice`, `@Component`, and email addresses are not imports |
-| `instructions/missing-file` | warning | A Markdown link to a file that exists neither relative to the file nor relative to the project root |
+| `instructions/missing-file` | warning | A Markdown link to a file that exists neither relative to the file nor relative to the project root. With an unknown project root, only links that start with `./` or `../` |
 | `instructions/length` | warning | `CLAUDE.md` over 200 lines, not counting HTML comment blocks |
 
 ## What the CLI does not check
@@ -156,7 +156,7 @@ Judgment belongs to Prunely's AI auditors, which change files only after you app
 
 ## Limitations
 
-- **Project root.** Root-relative links such as `docs/setup.md`, and unread `AGENTS.md` files, are judged against the project root: the nearest folder with `.git` inside the scan, or otherwise the scan root. When you scan a folder below your working directory, as in `prunely scan packages/app`, the project root may lie outside the scan, so only explicitly relative links (`./`, `../`) are checked and unread `AGENTS.md` files are not reported. Running `prunely scan` inside a subfolder of a Git repository, when that subfolder has no `.git` of its own, treats the subfolder as the project root, so links written relative to the repository root can be reported as missing.
+- **Project root.** Links such as `docs/setup.md`, and unread `AGENTS.md` files, are judged against the project root: the nearest folder inside the scan with a `.git` folder, or a `.git` file as in a submodule. Prunely never looks above the scanned path, so when the scan contains no `.git`, as for a subfolder like `packages/app` or a project downloaded as a ZIP, the project root is unknown. Then only links that start with `./` or `../` are checked, unread `AGENTS.md` files are not reported, and the header says `Project root unknown: project-root links and AGENTS.md loading not verified.` This line is not a finding and does not change the exit code. Results never depend on the directory you run Prunely from. For full coverage, scan from the repository root.
 - **Conservative Markdown parsing.** Only inline links and images are read. Reference-style links, and links in list items indented four spaces after a blank line, are missed. Anything inside code is ignored, but a code span is not recognized when it continues onto a line that starts with a symbol such as `-`, `#`, or `<`.
 - **Unverifiable targets are skipped.** Links and imports that point outside the scan, into `.git` or `node_modules`, through a symlink, or to files that are usually absent from a checkout (`.env`, `dist/`, `build/`, `out/`, `coverage/`) are never reported. Scanning a single file checks only that file.
 - **Codex size is a lower bound.** `AGENTS.override.md`, fallback file names, and your global `AGENTS.md` are not counted.

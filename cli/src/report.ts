@@ -20,7 +20,7 @@ export function colorEnabled(isTTY: boolean, env: NodeJS.ProcessEnv): boolean {
   return isTTY && env.TERM !== 'dumb';
 }
 
-export function formatReport(discovery: Discovery, cwd: string, findings: Finding[], color = false): string {
+export function formatReport(discovery: Discovery, cwd: string, findings: Finding[], color = false, rootUnknown = false): string {
   const { root, files, skipped, symlinks } = discovery;
   const c = pc.createColors(color);
   const show = (path: string) => display(path, cwd);
@@ -31,6 +31,7 @@ export function formatReport(discovery: Discovery, cwd: string, findings: Findin
       : [`${c.bold('Prunely')} — ${count(files.length, 'file')} scanned`, families(files)];
   if (skipped.length > 0) lines.push(`Skipped: ${skippedSummary(skipped, show)}`);
   if (symlinks.length > 0) lines.push(`Symlinks not followed: ${symlinks.map(show).join(', ')}`);
+  if (rootUnknown) lines.push('Project root unknown: project-root links and AGENTS.md loading not verified.');
 
   if (files.length === 0) lines.push(locations, '', 'No files changed.');
   else if (findings.length === 0) lines.push('', c.green('No issues found.'), 'No files changed.');

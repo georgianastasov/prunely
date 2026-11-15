@@ -26,7 +26,8 @@ Options:
 Exit codes:
   0  No errors; warnings alone do not fail
   1  At least one error
-  2  Prunely could not run: bad arguments, a missing path, or an unreadable file
+  2  Prunely could not run: bad arguments, a missing path,
+     or an unreadable file or folder
 `;
 
 function main(args: string[]): number {
@@ -70,14 +71,18 @@ function exists(path: string): boolean {
 function scan(target: string): number {
   let discovery: Discovery;
   let findings: Finding[];
+  let rootUnknown: boolean;
   try {
     discovery = discover(target);
-    findings = [...checkSkills(discovery), ...checkAgents(discovery), ...checkInstructions(discovery, process.cwd())];
+    findings = [...checkSkills(discovery), ...checkAgents(discovery)];
+    const instructions = checkInstructions(discovery);
+    findings.push(...instructions.findings);
+    rootUnknown = instructions.rootUnknown;
   } catch (error) {
     return fail(scanError(error));
   }
 
-  process.stdout.write(formatReport(discovery, process.cwd(), findings, colorEnabled(process.stdout.isTTY === true, process.env)));
+  process.stdout.write(formatReport(discovery, process.cwd(), findings, colorEnabled(process.stdout.isTTY === true, process.env), rootUnknown));
   return exitCode(findings);
 }
 

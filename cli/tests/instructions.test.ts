@@ -8,7 +8,7 @@ import { tree } from './tree.js';
 
 function run(files: Record<string, string>, target = ''): { root: string; findings: Finding[] } {
   const root = tree(files);
-  return { root, findings: checkInstructions(discover(join(root, target))) };
+  return { root, findings: checkInstructions(discover(join(root, target))).findings };
 }
 
 function where(root: string, finding: Finding): string {
@@ -84,7 +84,7 @@ test('flags misnamed instruction files only when the correct name is absent', ()
   const discovery = discover(root);
   // Stands in for a symlinked AGENTS.md, which Windows does not let tests create without privileges.
   discovery.symlinks.push(join(root, 'pkg', 'AGENTS.md'));
-  assert.deepEqual(checkInstructions(discovery), []);
+  assert.deepEqual(checkInstructions(discovery).findings, []);
 });
 
 test('flags empty files; HTML comments make a file empty only for CLAUDE.md', () => {
@@ -206,22 +206,25 @@ test('flags links missing from both the file folder and the project root, never 
   );
 });
 
-test('without .git, the scan root counts as the project root, as for a downloaded ZIP', () => {
+test('without .git, as in a downloaded ZIP, the project root is unknown: only explicitly relative links are judged', () => {
+  const root = tree({
+    'docs/guide.md': '',
+    'CLAUDE.md': '[guide](docs/guide.md) [gone](docs/gone.md) [here](./gone.md)\n',
+    'packages/app/CLAUDE.md': '[root guide](docs/guide.md)\n',
+    'AGENTS.md': '# Shared\n',
+  });
+  const result = checkInstructions(discover(root));
   assert.deepEqual(
-    messages({
-      'docs/guide.md': '',
-      'CLAUDE.md': '[guide](docs/guide.md) [gone](docs/gone.md)\n',
-      'packages/app/CLAUDE.md': '[root guide](docs/guide.md)\n',
-      'AGENTS.md': '# Shared\n',
-    }),
-    [
-      'AGENTS.md: By default, Claude Code reads "CLAUDE.md" instead of this file | fix: add @AGENTS.md to "CLAUDE.md"',
-      'CLAUDE.md:1: "docs/gone.md" does not exist',
-    ],
+    result.findings.map((f) => `${where(root, f)}: ${f.message}`),
+    ['CLAUDE.md:1: "./gone.md" does not exist'],
   );
+  assert.equal(result.rootUnknown, true);
+
+  const unaffected = tree({ 'docs/guide.md': '', 'CLAUDE.md': '[guide](docs/guide.md) [gone](./gone.md) [site](https://example.com)\n' });
+  assert.equal(checkInstructions(discover(unaffected)).rootUnknown, false);
 });
 
-test('a scan below the working directory judges only explicitly relative links and no AGENTS.md loading', () => {
+test('a scan below the repository root judges only links that resolve inside it, and no AGENTS.md loading', () => {
   const root = tree({
     '.git/': '',
     'docs/guide.md': '',
@@ -229,11 +232,19 @@ test('a scan below the working directory judges only explicitly relative links a
     'packages/app/CLAUDE.md': '[root guide](docs/guide.md) [gone](./gone.md) [up](../shared.md)\n',
     'packages/app/AGENTS.md': '# App\n',
   });
-  const findings = checkInstructions(discover(join(root, 'packages', 'app')), root);
+  const partial = checkInstructions(discover(join(root, 'packages', 'app')));
   assert.deepEqual(
-    findings.map((f) => f.message),
+    partial.findings.map((f) => f.message),
     ['"./gone.md" does not exist'],
   );
+  assert.equal(partial.rootUnknown, true);
+
+  const full = checkInstructions(discover(root));
+  assert.deepEqual(full.findings.map((f) => `${where(root, f)} ${f.id}`).sort(), [
+    'packages/app/AGENTS.md instructions/agents-md-unread',
+    'packages/app/CLAUDE.md:1 instructions/missing-file',
+  ]);
+  assert.equal(full.rootUnknown, false);
 });
 
 test('flags an AGENTS.md that Claude Code skips because a CLAUDE.md in its folder or above takes over', () => {

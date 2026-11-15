@@ -18,14 +18,16 @@ const codexDefaultBytes = 32 * 1024;
 const maxImportHops = 4;
 const usuallyAbsent = new Set(['node_modules', 'dist', 'build', 'out', 'coverage']);
 
-export function checkInstructions(discovery: Discovery, cwd = process.cwd()): Finding[] {
+export function checkInstructions(discovery: Discovery): { findings: Finding[]; rootUnknown: boolean } {
   const findings: Finding[] = [];
   const report: Report = (path, label, id, message, line, fix) => {
     findings.push({ path, line, label, id, message, fix });
   };
+  let rootUnknown = false;
+  const skippedForRoot = () => {
+    rootUnknown = true;
+  };
   const loaded: Loaded[] = [];
-  const subdirectoryOfCwd = relative(cwd, discovery.root) !== '' && contains(cwd, discovery.root);
-  const fallbackRoot = subdirectoryOfCwd ? undefined : discovery.root;
 
   for (const file of discovery.files) {
     if (file.family !== 'instructions') continue;
@@ -56,12 +58,12 @@ export function checkInstructions(discovery: Discovery, cwd = process.cwd()): Fi
     if (claude) checkLength(path, text, report);
     const { links, imports } = scanMarkdown(text);
     checkImports(path, imports, discovery, report);
-    checkLinks(path, links, discovery, fallbackRoot, report);
+    checkLinks(path, links, discovery, report, skippedForRoot);
   }
 
   checkCodexSize(loaded.filter((file) => !file.claude && basename(dirname(file.path)) !== '.claude'), discovery, report);
-  checkUnreadAgentsMd(loaded, discovery, fallbackRoot, report);
-  return findings;
+  checkUnreadAgentsMd(loaded, discovery, report, skippedForRoot);
+  return { findings, rootUnknown };
 }
 
 function checkFileName(path: string, discovery: Discovery, report: Report): void {
@@ -121,33 +123,38 @@ function importToken(path: string): string {
   return `@${path.replace(/ /g, '\\ ')}`;
 }
 
-function checkLinks(path: string, links: Link[], discovery: Discovery, fallbackRoot: string | undefined, report: Report): void {
+function checkLinks(path: string, links: Link[], discovery: Discovery, report: Report, skippedForRoot: () => void): void {
   const dir = dirname(path);
-  const project = projectRoot(dir, discovery, fallbackRoot);
+  const project = projectRoot(dir, discovery);
   for (const { target, line, suffix } of links) {
     const fromFile = localPath(dir, target);
     if (!fromFile || usuallyMissing(target) || pathStatus(discovery, fromFile) !== 'missing') continue;
-    const fileRelative = /^\.\.?\//.test(target);
-    if (!fileRelative && (!project || pathStatus(discovery, resolve(project, target)) !== 'missing')) continue;
+    if (!/^\.\.?\//.test(target)) {
+      if (!project) {
+        skippedForRoot();
+        continue;
+      }
+      if (pathStatus(discovery, resolve(project, target)) !== 'missing') continue;
+    }
     const { message, exact } = missing(quote(target), fromFile, dir, discovery, '');
     const known = exact !== undefined && suffix !== undefined && /^[^\s()<>]{1,60}$/.test(exact + suffix);
     report(path, 'warning', 'instructions/missing-file', message, line, known ? `use ${quote(exact + suffix)}` : undefined);
   }
 }
 
-function projectRoot(dir: string, discovery: Discovery, fallbackRoot: string | undefined): string | undefined {
+// Known only from a .git folder, or a submodule's .git file, inside the scan; the CLI never looks above it.
+function projectRoot(dir: string, discovery: Discovery): string | undefined {
   for (let current = dir; contains(discovery.root, current); current = dirname(current)) {
     const git = join(current, '.git');
     if (discovery.paths.has(git) || discovery.skipped.includes(git)) return current;
     if (current === dirname(current)) break;
   }
-  return fallbackRoot;
 }
 
 function checkCodexSize(agentsFiles: Loaded[], discovery: Discovery, report: Report): void {
   const sizes = new Map(agentsFiles.map((file) => [dirname(file.path), file.size]));
   for (const file of agentsFiles) {
-    const top = projectRoot(dirname(file.path), discovery, discovery.root);
+    const top = projectRoot(dirname(file.path), discovery) ?? discovery.root;
     let total = 0;
     for (let dir = dirname(file.path); ; dir = dirname(dir)) {
       total += sizes.get(dir) ?? 0;
@@ -167,13 +174,17 @@ function checkCodexSize(agentsFiles: Loaded[], discovery: Discovery, report: Rep
   }
 }
 
-function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, fallbackRoot: string | undefined, report: Report): void {
+function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, report: Report, skippedForRoot: () => void): void {
   const claudeFiles = loaded.filter((file): file is Loaded & { text: string } => file.claude && file.text !== undefined);
   const symlinked = discovery.symlinks.filter((path) => basename(path) === 'CLAUDE.md');
   const reached = new Map<string, Set<string>>();
 
   for (const agents of loaded) {
-    if (agents.claude || agents.text === undefined || !projectRoot(dirname(agents.path), discovery, fallbackRoot)) continue;
+    if (agents.claude || agents.text === undefined) continue;
+    if (!projectRoot(dirname(agents.path), discovery)) {
+      skippedForRoot();
+      continue;
+    }
     const scope = claudeScope(agents.path);
     const covers = (path: string) => contains(claudeScope(path), scope);
     const suppressors = claudeFiles.filter((file) => covers(file.path));

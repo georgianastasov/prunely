@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
@@ -103,18 +104,118 @@ test('a monorepo scan summarizes repeated skipped folders and keeps its exit cod
   assert.match(result.stdout, /\nSkipped: \.git\/ and 12 node_modules\/ folders\n\n\.claude\/agents\/a\.md:1 {2}error {2}agent\/description\n/);
 });
 
-test('scan run inside a project without .git still checks project-relative links', () => {
-  const root = tree({ 'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n', 'docs/guide.md': '' });
+const unknownRoot = 'Project root unknown: project-root links and AGENTS.md loading not verified.';
+
+function monorepo(): string {
+  const files: Record<string, string> = {
+    '.git/': '',
+    'docs/guide.md': '',
+    'CLAUDE.md': '# Repo\nSee [guide](docs/guide.md).\n',
+    'packages/app/CLAUDE.md': '# App\nSee [root guide](docs/guide.md), [notes](notes.md), [gone](./gone.md).\n',
+    'packages/app/AGENTS.md': '# App rules\n',
+    'vendor/lib/.git/': '',
+    'vendor/lib/CLAUDE.md': '# Lib\nSee [guide](docs/guide.md).\n',
+    'modules/sub/.git': 'gitdir: ../../.git/modules/sub\n',
+    'modules/sub/docs/x.md': '',
+    'modules/sub/pkg/CLAUDE.md': '# Sub\nSee [x](docs/x.md) and [y](docs/y.md).\n',
+  };
+  return tree({ 'elsewhere/': '', ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`repo/${path}`, text])) });
+}
+
+test('a full repository scan resolves links from the nearest .git folder or submodule .git file', () => {
+  const root = monorepo();
+  const result = run(['scan'], join(root, 'repo'));
+  assert.equal(result.status, 0);
+  assert.equal(
+    result.stdout,
+    [
+      'Prunely — 5 files scanned',
+      '5 instructions',
+      'Skipped: 2 .git/ folders',
+      '',
+      'modules/sub/pkg/CLAUDE.md:2  warning  instructions/missing-file',
+      '  "docs/y.md" does not exist.',
+      '',
+      'packages/app/AGENTS.md  warning  instructions/agents-md-unread',
+      '  By default, Claude Code reads "CLAUDE.md" instead of this file.',
+      '  fix: add @AGENTS.md to "CLAUDE.md"',
+      '',
+      'packages/app/CLAUDE.md:2  warning  instructions/missing-file',
+      '  "./gone.md" does not exist.',
+      '',
+      'packages/app/CLAUDE.md:2  warning  instructions/missing-file',
+      '  "notes.md" does not exist.',
+      '',
+      'vendor/lib/CLAUDE.md:2  warning  instructions/missing-file',
+      '  "docs/guide.md" does not exist.',
+      '',
+      rule,
+      '5 warnings in 4 files',
+      'No files changed.',
+      '',
+    ].join('\n'),
+  );
+
+  const submodule = run(['scan', 'modules/sub'], join(root, 'repo'));
+  assert.match(submodule.stdout, /\nmodules\/sub\/pkg\/CLAUDE\.md:2 {2}warning {2}instructions\/missing-file\n {2}"docs\/y\.md" does not exist\.\n/);
+  assert.doesNotMatch(submodule.stdout, /docs\/x\.md|Project root unknown/);
+  const nested = run(['scan', 'vendor/lib'], join(root, 'repo'));
+  assert.match(nested.stdout, /\nSkipped: vendor\/lib\/\.git\/\n\nvendor\/lib\/CLAUDE\.md:2 {2}warning {2}instructions\/missing-file\n/);
+});
+
+test('a subfolder scan gives the same result from any working directory, and never invents project-root findings', () => {
+  const root = monorepo();
+  const app = join(root, 'repo', 'packages', 'app');
+  const scans = [
+    { cwd: join(root, 'repo'), target: 'packages/app', prefix: 'packages/app/' },
+    { cwd: app, target: '.', prefix: '' },
+    { cwd: join(root, 'elsewhere'), target: '../repo/packages/app', prefix: `${app.split(sep).join('/')}/` },
+  ];
+  for (const { cwd, target, prefix } of scans) {
+    const result = run(['scan', target], cwd);
+    assert.equal(result.status, 0);
+    assert.equal(
+      result.stdout.split(prefix).join(''),
+      [
+        'Prunely — 2 files scanned',
+        '2 instructions',
+        unknownRoot,
+        '',
+        'CLAUDE.md:2  warning  instructions/missing-file',
+        '  "./gone.md" does not exist.',
+        '',
+        rule,
+        '1 warning in 1 file',
+        'No files changed.',
+        '',
+      ].join('\n'),
+    );
+  }
+  assert.match(run(['scan'], join(root, 'repo')).stdout, /\npackages\/app\/CLAUDE\.md:2 {2}warning {2}instructions\/missing-file\n {2}"\.\/gone\.md" does not exist\.\n/);
+});
+
+test('a project without .git, as from a ZIP, checks explicitly relative links and says what it could not verify', () => {
+  const root = tree({ 'CLAUDE.md': '# Project\nSee [setup](docs/setup.md) and [local](./local.md).\n', 'AGENTS.md': '# Shared\n', 'docs/guide.md': '' });
   const result = run(['scan'], root);
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /\nCLAUDE\.md:2 {2}warning {2}instructions\/missing-file\n {2}"docs\/setup\.md" does not exist\.\n/);
+  assert.equal(
+    result.stdout,
+    ['Prunely — 2 files scanned', '2 instructions', unknownRoot, '', 'CLAUDE.md:2  warning  instructions/missing-file', '  "./local.md" does not exist.', '', rule, '1 warning in 1 file', 'No files changed.', ''].join('\n'),
+  );
+});
+
+test('a single file scan never judges links it cannot verify, from any working directory', () => {
+  const root = monorepo();
+  const clean = 'Prunely — 1 file scanned\n1 instruction\n\nNo issues found.\nNo files changed.\n';
+  assert.equal(run(['scan', 'packages/app/CLAUDE.md'], join(root, 'repo')).stdout, clean);
+  assert.equal(run(['scan', '../repo/packages/app/CLAUDE.md'], join(root, 'elsewhere')).stdout, clean);
 });
 
 test('scan accepts a single file and shows its path as given', () => {
   const root = tree({ 'pkg/AGENTS.md': '# Rules\n', 'pkg/CLAUDE.md': '' });
   const clean = run(['scan', 'pkg/AGENTS.md'], root);
   assert.equal(clean.status, 0);
-  assert.equal(clean.stdout, 'Prunely — 1 file scanned\n1 instruction\n\nNo issues found.\nNo files changed.\n');
+  assert.equal(clean.stdout, `Prunely — 1 file scanned\n1 instruction\n${unknownRoot}\n\nNo issues found.\nNo files changed.\n`);
   assert.match(run(['scan', 'pkg/CLAUDE.md'], root).stdout, /\npkg\/CLAUDE\.md {2}warning {2}instructions\/empty\n/);
 });
 
