@@ -201,6 +201,22 @@ test('an empty scan lists skipped entries and recognized locations', () => {
   assert.match(formatReport(discovery([]), cwd, []), /^Prunely — nothing to scan in \.\n/);
 });
 
+test('skipped folders are listed by path when their name occurs once and counted when it repeats', () => {
+  const line = (...skipped: string[][]) =>
+    formatReport(discovery(['CLAUDE.md'], { skipped: skipped.map((segments) => at(...segments)) }), cwd, []).split('\n')[2];
+  const packages = (n: number) => Array.from({ length: n }, (_, i) => ['packages', `p${i}`, 'node_modules']);
+
+  assert.equal(line(), '');
+  assert.equal(line(['node_modules']), 'Skipped: node_modules/');
+  assert.equal(line(['packages', 'app', '.git']), 'Skipped: packages/app/.git/');
+  assert.equal(line(['node_modules'], ...packages(2)), 'Skipped: 3 node_modules/ folders');
+  assert.equal(line(['.git'], ['node_modules'], ...packages(3)), 'Skipped: .git/ and 4 node_modules/ folders');
+  assert.equal(line(...packages(1), ['vendor', 'lib', '.git']), 'Skipped: vendor/lib/.git/ and packages/p0/node_modules/');
+  assert.equal(line(['.git'], ['vendor', 'lib', '.git'], ['node_modules']), 'Skipped: 2 .git/ folders and node_modules/');
+  assert.equal(line(['.git'], ...packages(500)), 'Skipped: .git/ and 500 node_modules/ folders');
+  assert.equal(line(['a\u001b[2Jb', 'node_modules']), 'Skipped: a\\u001b[2Jb/node_modules/');
+});
+
 test('locations are relative to the working directory, so terminals and editors can open them', () => {
   const location = (root: string, file: string) =>
     formatReport(discovery([file], { root: at(root) }), cwd, [finding(file, 'warning', 'x/y', 'Bad', 3)]).split('\n')[3];

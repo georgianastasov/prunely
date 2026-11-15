@@ -81,7 +81,7 @@ Each finding starts with the file and line, a label, and a check ID, followed by
 
 - A plugin root is a folder with a Claude Code manifest (`.claude-plugin/plugin.json`), a portable manifest (`plugin.json`), or both. A manifest counts only if it is a JSON object with a non-empty `name`.
 - Near-miss names such as `skill.md`, `claude.md`, `AGENT.md`, and `AGENTS.local.md` are picked up so they can be reported.
-- The scan never leaves the given path and never follows symlinks. It skips `.git` and `node_modules`, and lists skipped folders and symlinks in the output. A path you give on the command line is always scanned.
+- The scan never leaves the given path and never follows symlinks. It skips `.git` and `node_modules`, and lists skipped folders and symlinks in the output. A skipped folder name that occurs once is shown by its path; a name that repeats is counted, as in `Skipped: .git/ and 12 node_modules/ folders`. A path you give on the command line is always scanned.
 - Other Markdown files are not scanned.
 
 ## Checks

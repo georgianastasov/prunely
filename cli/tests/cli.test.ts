@@ -90,6 +90,19 @@ test('scan defaults to the current directory and reports skipped directories', (
   assert.equal(result.stderr, '');
 });
 
+test('a monorepo scan summarizes repeated skipped folders and keeps its exit code', () => {
+  const packages = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`packages/p${i}/node_modules/`, '']));
+  const root = tree({ '.git/': '', 'node_modules/': '', ...packages, 'CLAUDE.md': '# Project\n' });
+  const clean = run(['scan'], root);
+  assert.equal(clean.status, 0);
+  assert.equal(clean.stdout, 'Prunely — 1 file scanned\n1 instruction\nSkipped: .git/ and 13 node_modules/ folders\n\nNo issues found.\nNo files changed.\n');
+
+  const failing = tree({ '.git/': '', ...packages, 'CLAUDE.md': '# Project\n', '.claude/agents/a.md': '---\nname: a\n---\nWork.\n' });
+  const result = run(['scan'], failing);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /\nSkipped: \.git\/ and 12 node_modules\/ folders\n\n\.claude\/agents\/a\.md:1 {2}error {2}agent\/description\n/);
+});
+
 test('scan run inside a project without .git still checks project-relative links', () => {
   const root = tree({ 'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n', 'docs/guide.md': '' });
   const result = run(['scan'], root);

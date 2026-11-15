@@ -1,4 +1,4 @@
-import { isAbsolute, relative, sep } from 'node:path';
+import { basename, isAbsolute, relative, sep } from 'node:path';
 import pc from 'picocolors';
 import type { Discovery } from './discover.js';
 import type { Finding } from './finding.js';
@@ -29,7 +29,7 @@ export function formatReport(discovery: Discovery, cwd: string, findings: Findin
     files.length === 0
       ? [`${c.bold('Prunely')} — nothing to scan in ${show(root)}`]
       : [`${c.bold('Prunely')} — ${count(files.length, 'file')} scanned`, families(files)];
-  if (skipped.length > 0) lines.push(`Skipped: ${skipped.map((path) => `${show(path)}/`).join(', ')}`);
+  if (skipped.length > 0) lines.push(`Skipped: ${skippedSummary(skipped, show)}`);
   if (symlinks.length > 0) lines.push(`Symlinks not followed: ${symlinks.map(show).join(', ')}`);
 
   if (files.length === 0) lines.push(locations, '', 'No files changed.');
@@ -85,6 +85,18 @@ function wrap(text: string, first: string, rest: string): string[] {
     start = false;
   }
   return [...lines, line];
+}
+
+function skippedSummary(skipped: string[], show: (path: string) => string): string {
+  const groups = new Map<string, string[]>();
+  for (const path of skipped) {
+    const name = basename(path);
+    groups.set(name, [...(groups.get(name) ?? []), path]);
+  }
+  return [...groups]
+    .sort(([a], [b]) => compare(a, b))
+    .map(([name, paths]) => (paths.length === 1 ? `${show(paths[0])}/` : `${paths.length} ${sanitize(name)}/ folders`))
+    .join(' and ');
 }
 
 function families(files: Discovery['files']): string {
