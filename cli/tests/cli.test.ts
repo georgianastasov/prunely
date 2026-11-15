@@ -204,6 +204,28 @@ test('a project without .git, as from a ZIP, checks explicitly relative links an
   );
 });
 
+test('the unknown-root note does not change the exit code or counts when there are errors', () => {
+  const root = tree({ 'CLAUDE.md': '# Project\nSee [setup](docs/setup.md).\n', '.claude/agents/a.md': '---\nname: a\n---\nWork.\n' });
+  const result = run(['scan'], root);
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stdout,
+    [
+      'Prunely — 2 files scanned',
+      '1 agent · 1 instruction',
+      unknownRoot,
+      '',
+      '.claude/agents/a.md:1  error  agent/description',
+      '  No description; Claude Code skips this agent.',
+      '',
+      rule,
+      '1 error in 1 file',
+      'No files changed.',
+      '',
+    ].join('\n'),
+  );
+});
+
 test('a single file scan never judges links it cannot verify, from any working directory', () => {
   const root = monorepo();
   const clean = 'Prunely — 1 file scanned\n1 instruction\n\nNo issues found.\nNo files changed.\n';

@@ -154,7 +154,8 @@ function projectRoot(dir: string, discovery: Discovery): string | undefined {
 function checkCodexSize(agentsFiles: Loaded[], discovery: Discovery, report: Report): void {
   const sizes = new Map(agentsFiles.map((file) => [dirname(file.path), file.size]));
   for (const file of agentsFiles) {
-    const top = projectRoot(dirname(file.path), discovery) ?? discovery.root;
+    // Without a project root, Codex reads only the folder it starts in, so only a file's own size is certain.
+    const top = projectRoot(dirname(file.path), discovery) ?? dirname(file.path);
     let total = 0;
     for (let dir = dirname(file.path); ; dir = dirname(dir)) {
       total += sizes.get(dir) ?? 0;

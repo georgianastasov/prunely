@@ -217,12 +217,11 @@ test('skipped folders are listed by path when their name occurs once and counted
   assert.equal(line(['a\u001b[2Jb', 'node_modules']), 'Skipped: a\\u001b[2Jb/node_modules/');
 });
 
-test('an unknown project root adds one plain header line and changes no counts or exit code', () => {
+test('an unknown project root adds one plain header line and changes no counts', () => {
   const findings = [finding('CLAUDE.md', 'warning', 'x/y', 'Bad', 1)];
   const lines = formatReport(discovery(['CLAUDE.md'], { skipped: [at('node_modules')] }), cwd, findings, true, true).split('\n');
   assert.deepEqual(lines.slice(2, 5), ['Skipped: node_modules/', 'Project root unknown: project-root links and AGENTS.md loading not verified.', '']);
   assert.equal(stripVTControlCharacters(lines.at(-3) ?? ''), '1 warning in 1 file');
-  assert.equal(exitCode(findings), 0);
   assert.doesNotMatch(formatReport(discovery(['CLAUDE.md']), cwd, findings), /Project root/);
 });
 

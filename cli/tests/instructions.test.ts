@@ -307,6 +307,7 @@ test('does not flag an AGENTS.md that is imported, mirrored, or has no CLAUDE.md
 test('flags the AGENTS.md where Codex instructions first pass 32 KiB', () => {
   assert.deepEqual(
     check({
+      '.git/': '',
       'AGENTS.md': 'a'.repeat(20 * 1024),
       'pkg/AGENTS.md': 'b'.repeat(13 * 1024),
       'pkg/deep/AGENTS.md': 'c',
@@ -318,6 +319,20 @@ test('flags the AGENTS.md where Codex instructions first pass 32 KiB', () => {
   assert.deepEqual(messages({ 'AGENTS.md': 'x'.repeat(40 * 1024) }), [
     "AGENTS.md: 40.0 KiB, over Codex's default 32 KiB instruction limit; Codex stops adding files at the limit",
   ]);
+});
+
+test('without .git, Codex size judges each AGENTS.md alone, since Codex then reads only the folder it starts in', () => {
+  const root = tree({
+    'AGENTS.md': 'a'.repeat(21 * 1024),
+    'sub/AGENTS.md': 'b'.repeat(21 * 1024),
+    'big/AGENTS.md': 'c'.repeat(33 * 1024),
+  });
+  const result = checkInstructions(discover(root));
+  assert.deepEqual(
+    result.findings.map((f) => `${where(root, f)}: ${f.message}`),
+    ["big/AGENTS.md: 33.0 KiB, over Codex's default 32 KiB instruction limit; Codex stops adding files at the limit"],
+  );
+  assert.equal(result.rootUnknown, true);
 });
 
 test('Codex size counts AGENTS.md files from the nearest .git down, and never .claude/AGENTS.md', () => {
