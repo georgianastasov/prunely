@@ -124,30 +124,37 @@ Label these `suggestion`.
 
 ### 4. Report
 
-Group findings by label, errors first, with safety findings first in each group. Number them across the whole report. Each finding gives its location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step. Use this shape:
+Group findings by label, errors first, with safety findings first in each group. Number them S1, S2, and so on across the whole report, so the user can pick edits by ID even when other audit reports are in the conversation. Each finding gives its ID, location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step (step 5). Under "Not checked", list each file you could not audit and each applicable check you could not complete, such as a length you could not measure, with the reason; leave the section out when there is none. Use this shape:
 
 ```text
 Audited 2 skills with Claude Code rules: .claude/skills/review, .claude/skills/deploy
 1 error, 0 warnings, 1 suggestion.
 
 Errors
-1. .claude/skills/review/SKILL.md:3 · error · Agent Skills specification (frontmatter)
-   The description opens a quote it never closes, so the YAML does not parse and Claude Code loads the skill without its name and description.
-   Proposed edit: close the quote (diff below).
+S1. .claude/skills/review/SKILL.md:3 · error · Agent Skills specification (frontmatter)
+    The description opens a quote it never closes, so the YAML does not parse and Claude Code loads the skill without its name and description.
+    --- a/.claude/skills/review/SKILL.md
+    +++ b/.claude/skills/review/SKILL.md
+    @@ -3 +3 @@
+    -description: "Reviews pull requests. Use when the user asks for a review.
+    +description: "Reviews pull requests. Use when the user asks for a review."
 
 Suggestions (judgment)
-2. .claude/skills/deploy/SKILL.md:1 · suggestion · Claude Code skills (invocation control)
-   This skill deploys to production, and Claude can invoke it without being asked.
-   Proposed edit: add disable-model-invocation: true, if manual use only is what you want.
+S2. .claude/skills/deploy/SKILL.md:1 · suggestion · Claude Code skills (invocation control)
+    This skill deploys to production, and Claude can invoke it without being asked.
+    Question: should deploy run only when invoked by name? If so, add disable-model-invocation: true to its frontmatter.
 
-No files changed. Which edits should I apply? (for example "1", "all", or "none")
+Not checked
+- .claude/skills/deploy/SKILL.md: description length not measured; it is not clearly over 1,024 characters
+
+No files changed. Which edits should I apply? (for example "S1", "all", or "none")
 ```
 
-When nothing needs changing, write "Audited N skills. No changes needed. No files changed." and stop.
+When nothing needs changing, write "Audited N skills. No changes needed. No files changed." and any "Not checked" items, and stop.
 
 ### 5. Propose
 
-Under each finding worth fixing, show the edit as a diff that changes only the lines the finding is about, and keep the author's wording everywhere else. When the fix depends on intent, such as which of two contradicting lines is current, or whether to change `name` or rename the folder, ask instead of choosing. A finding may need no edit; say so.
+Under each finding worth fixing, show the edit as a diff that changes only the lines the finding is about, and keep the author's wording everywhere else. When the fix depends on intent, such as which of two contradicting lines is current, or whether to change `name` or rename the folder, ask instead of choosing: give no diff, and end the finding with a "Question:" line. A finding may need no edit; say so.
 
 ### 6. Approve
 
@@ -155,4 +162,4 @@ Wait for the user's answer. Treat an unclear answer as "none" and ask again.
 
 ### 7. Apply and re-check
 
-Apply each approved edit exactly as shown. Re-read every changed file and run the checks on it again. Then report what changed, what was left unchanged, and what remains uncertain. If an edit touched a description, suggest trying a few prompts that should and should not trigger the skill.
+Apply each approved edit exactly as shown. Re-read every changed file and run the checks on it again. Then report, by finding ID, what changed, what was left unchanged, and what remains uncertain. If an edit touched a description, suggest trying a few prompts that should and should not trigger the skill.

@@ -134,11 +134,11 @@ Label these `suggestion`. Their basis is the Claude Code subagents documentation
 Return the report as your final message; the delegating conversation shows it to the user and applies only the edits the user approves.
 
 - List the audited agent files with the label column used for each, and any files skipped as documentation. Write every path relative to the project root, with forward slashes.
-- Group findings by label, errors first, with safety findings first in each group, and number them across the report.
-- Give each finding its location, label, and basis (the documentation it rests on, named in full, or what you observed); one sentence on what is wrong and why it matters; and the next step.
+- Group findings by label, errors first, with safety findings first in each group, and number them A1, A2, and so on across the report, so the user can pick edits by ID even when other audit reports are in the conversation.
+- Give each finding its ID, location, label, and basis (the documentation it rests on, named in full, or what you observed); one sentence on what is wrong and why it matters; and the next step.
 - Under each finding worth fixing, give a unified diff with the file path. Change only the lines the finding is about, and keep the author's wording everywhere else.
-- When the fix depends on intent, such as which of two contradicting lines is current, which agent keeps a duplicated `name`, which tools the agent really needs, or whether to rename or move a file, give no diff. Add the question to "Questions for the user" instead.
-- Under "Not checked", list every file you could not audit and every check you could not complete, with the reason.
+- When the fix depends on intent, such as which of two contradicting lines is current, which agent keeps a duplicated `name`, which tools the agent really needs, or whether to rename or move a file, give no diff. End the finding with a "Question:" line for the user instead.
+- Under "Not checked", list each file you could not audit and each applicable check you could not complete, with the reason. Leave the section out when there is none.
 
 The report lands in the delegating conversation's context, so keep it compact. Follow this layout and omit empty sections:
 
@@ -147,30 +147,27 @@ Audited 3 agents with Project rules: .claude/agents/reviewer.md, .claude/agents/
 1 error, 1 warning, 1 suggestion.
 
 Errors
-1. .claude/agents/reviewer.md:3 · error · Claude Code subagents (frontmatter)
-   The description opens a quote it never closes, so the YAML does not parse and Claude Code skips this agent without notice.
-   --- a/.claude/agents/reviewer.md
-   +++ b/.claude/agents/reviewer.md
-   @@ -3 +3 @@
-   -description: "Reviews pull requests for style issues.
-   +description: "Reviews pull requests for style issues."
+A1. .claude/agents/reviewer.md:3 · error · Claude Code subagents (frontmatter)
+    The description opens a quote it never closes, so the YAML does not parse and Claude Code skips this agent without notice.
+    --- a/.claude/agents/reviewer.md
+    +++ b/.claude/agents/reviewer.md
+    @@ -3 +3 @@
+    -description: "Reviews pull requests for style issues.
+    +description: "Reviews pull requests for style issues."
 
 Warnings
-2. .claude/agents/db-reader.md:4 · warning · Claude Code subagents (supported fields)
-   "tool" is not a field, so Claude Code ignores it and the agent inherits every tool instead of Read and Grep.
-   --- a/.claude/agents/db-reader.md
-   +++ b/.claude/agents/db-reader.md
-   @@ -4 +4 @@
-   -tool: Read, Grep
-   +tools: Read, Grep
+A2. .claude/agents/db-reader.md:4 · warning · Claude Code subagents (supported fields)
+    "tool" is not a field, so Claude Code ignores it and the agent inherits every tool instead of Read and Grep.
+    --- a/.claude/agents/db-reader.md
+    +++ b/.claude/agents/db-reader.md
+    @@ -4 +4 @@
+    -tool: Read, Grep
+    +tools: Read, Grep
 
 Suggestions (judgment)
-3. .claude/agents/deployer.md:3 · suggestion · Claude Code subagents (automatic delegation)
-   The description says "use proactively" for an agent that deploys to production, so Claude may deploy without being asked.
-   Next step: see question A.
-
-Questions for the user
-A. Should deployer run only on request? If so, remove "Use proactively" from its description.
+A3. .claude/agents/deployer.md:3 · suggestion · Claude Code subagents (automatic delegation)
+    The description says "use proactively" for an agent that deploys to production, so Claude may deploy without being asked.
+    Question: should deployer run only on request? If so, remove "Use proactively" from its description.
 
 Not checked
 - .codex/agents/release.toml: Codex agents are out of scope

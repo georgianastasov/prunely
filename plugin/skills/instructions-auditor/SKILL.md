@@ -146,7 +146,7 @@ Label these `suggestion`.
 
 ### 4. Report
 
-Group findings by label, errors first, with safety findings first in each group. Number them across the whole report. Each finding gives its location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step. Use this shape:
+Group findings by label, errors first, with safety findings first in each group. Number them I1, I2, and so on across the whole report, so the user can pick edits by ID even when other audit reports are in the conversation. Each finding gives its ID, location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step (step 5). Under "Not checked", list each file you could not audit and each applicable check you could not complete, with the reason; leave the section out when there is none. Use this shape:
 
 ```text
 Audited 2 files: CLAUDE.md (Claude Code), AGENTS.md (Codex, Claude Code)
@@ -154,34 +154,38 @@ Context read: package.json; pnpm-lock.yaml exists
 2 warnings, 1 suggestion.
 
 Warnings
-1. CLAUDE.md:1 · warning · Claude Code memory docs (AGENTS.md)
-   CLAUDE.md sits beside AGENTS.md and does not import it, so by default Claude Code never reads AGENTS.md.
-   --- a/CLAUDE.md
-   +++ b/CLAUDE.md
-   @@ -1 +1,2 @@
-   +@AGENTS.md
-    # Project
-2. CLAUDE.md:9 · warning · Claude Code memory docs (imports)
-   The import path is in quotes, so docs/style guide.md is never imported.
-   --- a/CLAUDE.md
-   +++ b/CLAUDE.md
-   @@ -9 +9 @@
-   -@"docs/style guide.md"
-   +@docs/style\ guide.md
+I1. CLAUDE.md:1 · warning · Claude Code memory docs (AGENTS.md)
+    CLAUDE.md sits beside AGENTS.md and does not import it, so by default Claude Code never reads AGENTS.md.
+    --- a/CLAUDE.md
+    +++ b/CLAUDE.md
+    @@ -1 +1,2 @@
+    +@AGENTS.md
+     # Project
+
+I2. CLAUDE.md:9 · warning · Claude Code memory docs (imports)
+    The import path is in quotes, so docs/style guide.md is never imported.
+    --- a/CLAUDE.md
+    +++ b/CLAUDE.md
+    @@ -9 +9 @@
+    -@"docs/style guide.md"
+    +@docs/style\ guide.md
 
 Suggestions (judgment)
-3. CLAUDE.md:4 and AGENTS.md:6 · suggestion · Observed
-   CLAUDE.md says to run npm test and AGENTS.md says pnpm test; the project has only pnpm-lock.yaml.
-   Next step: which is current? If pnpm, remove line 4 of CLAUDE.md.
+I3. CLAUDE.md:4 and AGENTS.md:6 · suggestion · Observed
+    CLAUDE.md says to run npm test and AGENTS.md says pnpm test; the project has only pnpm-lock.yaml.
+    Question: which test command is current? If pnpm test, remove line 4 of CLAUDE.md.
 
-No files changed. Which edits should I apply? (for example "1", "all", or "none")
+Not checked
+- AGENTS.md: size not measured; it is not clearly over Codex's 32 KiB limit
+
+No files changed. Which edits should I apply? (for example "I1", "all", or "none")
 ```
 
-When nothing needs changing, write "Audited N files. No changes needed. No files changed." and stop.
+When nothing needs changing, write "Audited N files. No changes needed. No files changed." and any "Not checked" items, and stop.
 
 ### 5. Propose
 
-Under each finding worth fixing, show the edit as a diff that changes only the lines the finding is about, and keep the author's wording everywhere else. When the fix depends on intent, such as which of two conflicting instructions is current, which copy of repeated guidance to keep, whether a status note is still true, or whether enforcement exists elsewhere, ask instead of choosing; the finding keeps its label. A finding may need no edit; say so.
+Under each finding worth fixing, show the edit as a diff that changes only the lines the finding is about, and keep the author's wording everywhere else. When the fix depends on intent, such as which of two conflicting instructions is current, which copy of repeated guidance to keep, whether a status note is still true, or whether enforcement exists elsewhere, ask instead of choosing: give no diff, and end the finding with a "Question:" line; the finding keeps its label. A finding may need no edit; say so.
 
 ### 6. Approve
 
@@ -189,4 +193,4 @@ Wait for the user's answer. Treat an unclear answer as "none" and ask again.
 
 ### 7. Apply and re-check
 
-Apply each approved edit exactly as shown. Re-read every changed file, and run the checks again on it and on the files that load with it. Then report what changed, what was left unchanged, and what remains uncertain. Suggest confirming in a live session that the files load as intended: `/memory` in Claude Code, or asking Codex to summarize its current instructions.
+Apply each approved edit exactly as shown. Re-read every changed file, and run the checks again on it and on the files that load with it. Then report, by finding ID, what changed, what was left unchanged, and what remains uncertain. Suggest confirming in a live session that the files load as intended: `/memory` in Claude Code, or asking Codex to summarize its current instructions.

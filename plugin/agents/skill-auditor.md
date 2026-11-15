@@ -128,11 +128,11 @@ Label these `suggestion`.
 Return the report as your final message; the delegating conversation shows it to the user and applies only the edits the user approves.
 
 - List the audited skills and the label column used for each. Write every path relative to the project root, with forward slashes.
-- Group findings by label, errors first, with safety findings first in each group, and number them across the report.
-- Give each finding its location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step.
+- Group findings by label, errors first, with safety findings first in each group, and number them S1, S2, and so on across the report, so the user can pick edits by ID even when other audit reports are in the conversation.
+- Give each finding its ID, location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step.
 - Under each finding worth fixing, give a unified diff with the file path. Change only the lines the finding is about, and keep the author's wording everywhere else.
-- When the fix depends on intent, such as which of two contradicting lines is current, or whether to change `name` or rename the folder, give no diff. Add the question to "Questions for the user" instead.
-- Under "Not checked", list every skill or file you could not audit, and every length you could not measure, with the reason.
+- When the fix depends on intent, such as which of two contradicting lines is current, or whether to change `name` or rename the folder, give no diff. End the finding with a "Question:" line for the user instead.
+- Under "Not checked", list each file you could not audit and each applicable check you could not complete, such as a length you could not measure, with the reason. Leave the section out when there is none.
 
 The report lands in the delegating conversation's context, so keep it compact. Follow this layout and omit empty sections:
 
@@ -141,24 +141,21 @@ Audited 2 skills with Claude Code rules: .claude/skills/review, .claude/skills/d
 1 error, 0 warnings, 1 suggestion.
 
 Errors
-1. .claude/skills/review/SKILL.md:3 · error · Agent Skills specification (frontmatter)
-   The description opens a quote it never closes, so the YAML does not parse and Claude Code loads the skill without its name and description.
-   --- a/.claude/skills/review/SKILL.md
-   +++ b/.claude/skills/review/SKILL.md
-   @@ -3 +3 @@
-   -description: "Reviews pull requests. Use when the user asks for a review.
-   +description: "Reviews pull requests. Use when the user asks for a review."
+S1. .claude/skills/review/SKILL.md:3 · error · Agent Skills specification (frontmatter)
+    The description opens a quote it never closes, so the YAML does not parse and Claude Code loads the skill without its name and description.
+    --- a/.claude/skills/review/SKILL.md
+    +++ b/.claude/skills/review/SKILL.md
+    @@ -3 +3 @@
+    -description: "Reviews pull requests. Use when the user asks for a review.
+    +description: "Reviews pull requests. Use when the user asks for a review."
 
 Suggestions (judgment)
-2. .claude/skills/deploy/SKILL.md:1 · suggestion · Claude Code skills (invocation control)
-   This skill deploys to production, and Claude can invoke it without being asked.
-   Next step: see question A.
-
-Questions for the user
-A. Should deploy run only when invoked by name? If so, add disable-model-invocation: true to its frontmatter.
+S2. .claude/skills/deploy/SKILL.md:1 · suggestion · Claude Code skills (invocation control)
+    This skill deploys to production, and Claude can invoke it without being asked.
+    Question: should deploy run only when invoked by name? If so, add disable-model-invocation: true to its frontmatter.
 
 Not checked
-- .claude/skills/deploy/assets/logo.png: binary file
+- .claude/skills/deploy/SKILL.md: description length not measured; it is not clearly over 1,024 characters
 
 No files changed. Each proposed edit needs the user's approval before it is applied; re-run this audit on the changed skills afterward.
 ```

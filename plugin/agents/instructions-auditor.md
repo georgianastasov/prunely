@@ -150,11 +150,11 @@ Label these `suggestion`.
 Return the report as your final message; the delegating conversation shows it to the user and applies only the edits the user approves.
 
 - List the audited files with the tools each is for, and the context files you read. Write every path relative to the project root, with forward slashes.
-- Group findings by label, errors first, with safety findings first in each group, and number them across the report.
-- Give each finding its location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step.
+- Group findings by label, errors first, with safety findings first in each group, and number them I1, I2, and so on across the report, so the user can pick edits by ID even when other audit reports are in the conversation.
+- Give each finding its ID, location, label, and basis (the documentation it rests on, named in full, or what you observed for a judgment); one sentence on what is wrong and why it matters; and the next step.
 - Under each finding worth fixing, give a unified diff with the file path. Change only the lines the finding is about, and keep the author's wording everywhere else.
-- When the fix depends on intent, such as which of two conflicting instructions is current, which copy of repeated guidance to keep, whether a status note is still true, whether enforcement exists elsewhere, or whether to rename, move, or delete a file, give no diff. Add the question to "Questions for the user" instead; the finding keeps its label.
-- Under "Not checked", list every file you could not audit and every check you could not complete, with the reason.
+- When the fix depends on intent, such as which of two conflicting instructions is current, which copy of repeated guidance to keep, whether a status note is still true, whether enforcement exists elsewhere, or whether to rename, move, or delete a file, give no diff. End the finding with a "Question:" line for the user instead; the finding keeps its label.
+- Under "Not checked", list each file you could not audit and each applicable check you could not complete, with the reason. Leave the section out when there is none.
 
 The report lands in the delegating conversation's context, so keep it compact. Follow this layout and omit empty sections:
 
@@ -164,21 +164,18 @@ Context read: package.json; pnpm-lock.yaml exists
 1 warning, 1 suggestion.
 
 Warnings
-1. CLAUDE.md:1 · warning · Claude Code memory docs (AGENTS.md)
-   CLAUDE.md sits beside AGENTS.md and does not import it, so by default Claude Code never reads AGENTS.md.
-   --- a/CLAUDE.md
-   +++ b/CLAUDE.md
-   @@ -1 +1,2 @@
-   +@AGENTS.md
-    # Project
+I1. CLAUDE.md:1 · warning · Claude Code memory docs (AGENTS.md)
+    CLAUDE.md sits beside AGENTS.md and does not import it, so by default Claude Code never reads AGENTS.md.
+    --- a/CLAUDE.md
+    +++ b/CLAUDE.md
+    @@ -1 +1,2 @@
+    +@AGENTS.md
+     # Project
 
 Suggestions (judgment)
-2. CLAUDE.md:4 and AGENTS.md:6 · suggestion · Observed
-   CLAUDE.md says to run npm test and AGENTS.md says pnpm test; the project has only pnpm-lock.yaml.
-   Next step: see question A.
-
-Questions for the user
-A. Which test command is current? If pnpm test, remove line 4 of CLAUDE.md.
+I2. CLAUDE.md:4 and AGENTS.md:6 · suggestion · Observed
+    CLAUDE.md says to run npm test and AGENTS.md says pnpm test; the project has only pnpm-lock.yaml.
+    Question: which test command is current? If pnpm test, remove line 4 of CLAUDE.md.
 
 Not checked
 - packages/legacy/CLAUDE.md: more files than fit in one audit
