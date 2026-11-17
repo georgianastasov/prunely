@@ -12,7 +12,7 @@ These files are easy to write and easy to get subtly wrong. A misspelled frontma
 |---|---|
 | Skills | `SKILL.md` in `.claude/skills/<name>/`, `.agents/skills/<name>/`, `.github/skills/<name>/` (GitHub Copilot), or a plugin's `skills/<name>/` |
 | Agents | Claude Code subagents in `.claude/agents/`, or a plugin's `agents/`; GitHub Copilot custom agents in `.github/agents/`, or a plugin's `com.github.copilot/agents/` |
-| Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md`, in any folder |
+| Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md`, in any folder; GitHub Copilot's `.github/copilot-instructions.md` and `.github/instructions/**/*.instructions.md` |
 
 Other Markdown files are ignored. The GitHub Copilot locations are checked by the CLI; the AI auditors do not cover them yet.
 
@@ -20,7 +20,7 @@ Other Markdown files are ignored. The GitHub Copilot locations are checked by th
 
 The repository contains two independent tools. Neither needs the other.
 
-**The CLI** (`cli/`) is a deterministic scanner written in TypeScript. It runs 29 checks for facts that code can verify: invalid frontmatter, unknown or misspelled fields, broken links and imports, files a tool will not load, and size limits. It uses no AI and no network, and it never writes files, so it suits local use and CI.
+**The CLI** (`cli/`) is a deterministic scanner written in TypeScript. It runs 32 checks for facts that code can verify: invalid frontmatter, unknown or misspelled fields, broken links and imports, files a tool will not load, and size limits. It uses no AI and no network, and it never writes files, so it suits local use and CI.
 
 **The AI Toolkit** (`plugin/`) contains three auditors, Skill Auditor, Agent Auditor, and Instructions Auditor, each as a skill and as an agent. It is packaged as a Claude Code plugin, with one shared Agent Plugins manifest for Codex, GitHub Copilot CLI, and VS Code, and the audits run inside your AI coding tool. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
 
@@ -140,7 +140,7 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 
 ## Documentation
 
-- [CLI reference](cli/README.md): usage, output, discovery rules, all 29 checks, and limitations
+- [CLI reference](cli/README.md): usage, output, discovery rules, all 32 checks, and limitations
 - [Skills](plugin/skills/) and agents ([Claude Code](plugin/agents/), [GitHub Copilot and VS Code](plugin/com.github.copilot/agents/)): each auditor's file is its complete definition, including the checks it applies
 
 ## License

@@ -14,6 +14,8 @@ const project = {
   '.claude/skills/review/SKILL.md': '---\nname: Review\ndescription: Reviews code.\n---\nSee [the guide](guide.md).\n',
   '.claude/agents/helper.md': '---\nname: helper\ntool: Read\n---\nHelp.\n',
   '.github/agents/helper.agent.md': '---\nname: helper\ndescription: Helps.\ntool: read\n---\nHelp.\n',
+  '.github/copilot-instructions.md': '# Copilot rules\nSee [the guide](docs/guide.md).\n',
+  '.github/instructions/py.instructions.md': '---\napply-to: "**/*.py"\n---\nUse type hints.\n',
   'CLAUDE.md': '# Project\n@docs/missing.md\nSee [setup](docs/setup.md).\n',
   'AGENTS.md': '# Shared rules\n',
 };
@@ -163,6 +165,47 @@ test('control characters in Copilot agent file names are escaped', (t) => {
   }
   const result = scan(root);
   assert.match(result.stdout, /\.github\/agents\/bad\\u001b\[31m\.agent\.md {2}warning {2}agent\/file-name/);
+  assert.doesNotMatch(result.stdout, /\u001b/);
+});
+
+test('hostile Copilot instruction frontmatter is reported as warnings, without crashing or failing the scan', () => {
+  const root = tree({
+    '.github/instructions/bomb.instructions.md': `---\napplyTo: "**"\n${yamlBomb.join('\n')}\n---\nBody.\n`,
+    '.github/instructions/alias.instructions.md': `---\napplyTo: *${'x'.repeat(5000)}\n---\nBody.\n`,
+    '.github/instructions/deep.instructions.md': `---\napplyTo: ${'['.repeat(20000)}${']'.repeat(20000)}\n---\nBody.\n`,
+    '.github/instructions/hidden.md': `---\n${yamlBomb.join('\n')}\n---\nBody.\n`,
+  });
+  const result = scan(root);
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+  for (const name of ['bomb', 'alias', 'deep']) {
+    assert.match(result.stdout, new RegExp(`${name}\\.instructions\\.md:\\d+ +warning +instructions/frontmatter`));
+  }
+  assert.match(result.stdout, /^Prunely — 3 files scanned\n3 instructions\n/);
+  assert.ok(result.stdout.split('\n').every((line) => line.length < 300));
+  assert.doesNotMatch(result.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});
+
+test('control characters in Copilot instruction fields never reach the terminal raw', () => {
+  const result = scan(
+    tree({ '.github/instructions/x.instructions.md': '---\n"apply\\u001b-to": "**"\nexcludeAgent: "code\\u001b[2Jreview"\n---\nBody.\n' }),
+  );
+  assert.match(result.stdout, /Unknown field "apply\\u001b-to"; GitHub Copilot does not document it/);
+  assert.match(result.stdout, /excludeAgent "code\\u001b\[2Jreview" is not a documented value/);
+  assert.doesNotMatch(result.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});
+
+test('control characters in Copilot instruction file names are escaped', (t) => {
+  const root = tree({});
+  try {
+    mkdirSync(join(root, '.github', 'instructions'), { recursive: true });
+    writeFileSync(join(root, '.github', 'instructions', 'bad\u001b[31m.md'), '---\napplyTo: "**"\n---\nBody.\n');
+  } catch {
+    t.skip('this file system does not allow control characters in file names');
+    return;
+  }
+  const result = scan(root);
+  assert.match(result.stdout, /\.github\/instructions\/bad\\u001b\[31m\.md {2}warning {2}instructions\/file-name/);
   assert.doesNotMatch(result.stdout, /\u001b/);
 });
 

@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { parseFrontmatter } from './parse.js';
 
 type SkillLocation = '.claude' | '.agents' | '.github' | 'plugin' | 'portable-plugin' | 'dual-plugin';
 type AgentLocation = '.claude' | 'plugin' | '.github' | 'copilot-plugin';
@@ -8,7 +9,7 @@ type PluginKind = 'claude' | 'portable' | 'dual';
 export type DiscoveredFile =
   | { family: 'skill'; path: string; location: SkillLocation; nearMiss: boolean }
   | { family: 'agent'; path: string; location: AgentLocation }
-  | { family: 'instructions'; path: string; nearMiss: boolean };
+  | { family: 'instructions'; path: string; nearMiss: boolean; copilot?: 'repository' | 'path' };
 
 export interface Discovery {
   root: string;
@@ -92,10 +93,33 @@ function classify(path: string, plugins: Map<string, PluginKind>): DiscoveredFil
     if (location) return { family: 'agent', path, location };
   }
 
+  const copilot = copilotInstructions(path, name);
+  if (copilot) return copilot;
+
   const lower = name.toLowerCase();
   if (lower === 'claude.md' || lower === 'agents.md' || instructionNearMisses.has(name)) {
     return { family: 'instructions', path, nearMiss: true };
   }
+}
+
+function copilotInstructions(path: string, name: string): DiscoveredFile | undefined {
+  if (basename(dirname(path)) === '.github' && name.toLowerCase() === 'copilot-instructions.md') {
+    return { family: 'instructions', path, nearMiss: name !== 'copilot-instructions.md', copilot: 'repository' };
+  }
+  if (!name.endsWith('.md') || !inInstructionsFolder(path)) return undefined;
+  if (name.endsWith('.instructions.md')) return { family: 'instructions', path, nearMiss: false, copilot: 'path' };
+  // Copilot ignores other names there; a file that sets applyTo is clearly meant as an instruction file, and README.md is not.
+  const frontmatter = parseFrontmatter(readFileSync(path, 'utf8'));
+  return frontmatter.status === 'ok' && frontmatter.fields.has('applyTo')
+    ? { family: 'instructions', path, nearMiss: true, copilot: 'path' }
+    : undefined;
+}
+
+function inInstructionsFolder(path: string): boolean {
+  for (let current = dirname(path); current !== dirname(current); current = dirname(current)) {
+    if (basename(current) === 'instructions' && basename(dirname(current)) === '.github') return true;
+  }
+  return false;
 }
 
 function skillLocation(base: string, plugins: Map<string, PluginKind>): SkillLocation | undefined {

@@ -13,6 +13,10 @@ export function quote(text: string): string {
   return `"${text.length > 60 ? `${text.slice(0, 57)}...` : text}"`;
 }
 
+export function shown(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? ` ${quote(String(value))}` : '';
+}
+
 export function closest(value: string, candidates: Iterable<string>): string | undefined {
   const normalize = (text: string) => text.toLowerCase().replace(/[-_\s]/g, '');
   const target = normalize(value);

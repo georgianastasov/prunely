@@ -14,6 +14,7 @@ function list(root: string, discovery: Discovery): string[] {
     const tags: string[] = [file.family];
     if ('location' in file) tags.push(file.location);
     if ('nearMiss' in file && file.nearMiss) tags.push('near-miss');
+    if ('copilot' in file && file.copilot) tags.push(`copilot-${file.copilot}`);
     return `${tags.join(' ')}  ${rel(root, file.path)}`;
   });
 }
@@ -129,6 +130,47 @@ test('a symlinked .github/agents or com.github.copilot folder is reported and ne
   const discovery = discover(root);
   assert.deepEqual(list(root, discovery), []);
   assert.deepEqual(discovery.symlinks.map((path) => rel(root, path)).sort(), ['.github/agents', 'ap/com.github.copilot']);
+});
+
+test('recognizes Copilot instruction files under .github; a misnamed file counts only when it sets applyTo', () => {
+  const root = tree({
+    '.github/copilot-instructions.md': '',
+    '.github/instructions/python.instructions.md': '',
+    '.github/instructions/web/react.instructions.md': '',
+    '.github/instructions/README.md': '# About these files\n',
+    '.github/instructions/notes.md': '---\ndescription: Notes\n---\n',
+    '.github/instructions/misnamed.md': '---\napplyTo: "**/*.py"\n---\n',
+    '.github/instructions/broken.md': '---\napplyTo: "**/*.py\n---\n',
+    '.github/other/copilot-instructions.md': '',
+    'docs/copilot-instructions.md': '',
+    'docs/instructions/x.instructions.md': '',
+    'instructions/y.instructions.md': '',
+    'packages/app/.github/Copilot-Instructions.md': '',
+    'packages/app/.github/instructions/app.instructions.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'instructions copilot-repository  .github/copilot-instructions.md',
+    'instructions near-miss copilot-path  .github/instructions/misnamed.md',
+    'instructions copilot-path  .github/instructions/python.instructions.md',
+    'instructions copilot-path  .github/instructions/web/react.instructions.md',
+    'instructions near-miss copilot-repository  packages/app/.github/Copilot-Instructions.md',
+    'instructions copilot-path  packages/app/.github/instructions/app.instructions.md',
+  ]);
+});
+
+test('a symlinked .github/instructions folder is never followed, and a single Copilot instruction file is recognized', () => {
+  const root = tree({
+    'elsewhere/x.instructions.md': '',
+    '.github/': '',
+    'solo/.github/instructions/a.instructions.md': '',
+  });
+  symlinkSync(join(root, 'elsewhere'), join(root, '.github', 'instructions'), 'junction');
+  const discovery = discover(root);
+  assert.deepEqual(list(root, discovery), ['instructions copilot-path  solo/.github/instructions/a.instructions.md']);
+  assert.deepEqual(discovery.symlinks.map((path) => rel(root, path)), ['.github/instructions']);
+
+  const single = join(root, 'solo/.github/instructions/a.instructions.md');
+  assert.deepEqual(list(root, discover(single)), ['instructions copilot-path  solo/.github/instructions/a.instructions.md']);
 });
 
 test('recognizes Claude Code, portable, and dual plugin roots; only Claude Code manifests carry agents', () => {

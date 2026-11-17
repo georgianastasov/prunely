@@ -361,3 +361,170 @@ test('a CLAUDE.md over 4 MiB is an error and is not read further', () => {
     'CLAUDE.md error instructions/file-size',
   ]);
 });
+
+test('valid Copilot instruction files, with optional frontmatter, long content, and @ text, produce no findings', () => {
+  assert.deepEqual(
+    check({
+      '.git/': '',
+      '.github/copilot-instructions.md': `# Rules\n@docs/missing.md is plain text here.\nSee [setup](docs/setup.md).\n${'Follow the shared style.\n'.repeat(2000)}`,
+      '.github/instructions/python.instructions.md': '---\napplyTo: "**/*.py"\n---\nUse type hints.\n',
+      '.github/instructions/web/react.instructions.md':
+        '---\napplyTo: "**/*.ts,**/*.tsx"\nexcludeAgent: code-review\nname: React\ndescription: "See [guide](gone-in-frontmatter.md)"\n---\nSee [setup](docs/setup.md).\n',
+      '.github/instructions/exclude.instructions.md': '---\napplyTo: "**"\nexcludeAgent: "cloud-agent"\n---\nBody.\n',
+      '.github/instructions/plain.instructions.md': 'Attach by hand.\n',
+      '.github/instructions/description-only.instructions.md': '---\ndescription: Used on request\n---\nBody.\n',
+      '.github/instructions/no-apply-to.instructions.md': '---\nname: Style\n---\nBody.\n',
+      '.github/instructions/rule.instructions.md': '\nIntro\n\n---\n\nBelow the rule.\n',
+      '.github/instructions/outline.instructions.md': '\n---\n- a list, not frontmatter\n---\nBody.\n',
+      '.github/instructions/prose.instructions.md': '---\nSee: the guide: here\n\tindented\n---\nBody.\n',
+      '.github/instructions/comment.instructions.md': '<!-- kept as content -->\n',
+      '.github/instructions/README.md': '# About\n',
+      '.github/instructions/notes.md': '---\ntitle: Notes\n---\n',
+      'docs/setup.md': '# Setup\n',
+      'AGENTS.md': '# Shared\n',
+    }),
+    [],
+  );
+});
+
+test('Claude Code and Codex rules do not apply to Copilot instruction files, and still apply to theirs', () => {
+  const kib = (n: number) => `${'x'.repeat(1023)}\n`.repeat(n);
+  assert.deepEqual(
+    check({
+      '.git/': '',
+      'CLAUDE.md': '# Claude rules\n',
+      'AGENTS.md': kib(20),
+      '.github/copilot-instructions.md': `${kib(20)}${'line\n'.repeat(300)}@missing/file.md\n`,
+      '.github/instructions/big.instructions.md': `---\napplyTo: "**"\n---\n${kib(20)}@docs/missing.md\n`,
+    }),
+    ['AGENTS.md warning instructions/agents-md-unread'],
+  );
+});
+
+test('empty Copilot instruction files and missing link targets are reported; HTML comments count as content', () => {
+  assert.deepEqual(
+    check({
+      '.git/': '',
+      'README.md': '# Readme\n',
+      '.github/copilot-instructions.md': '  \n\n',
+      '.github/instructions/blank.instructions.md': '\n',
+      '.github/instructions/only.instructions.md': '---\napplyTo: "**"\n---\n\n',
+      '.github/instructions/comment.instructions.md': '<!-- note -->\n',
+      '.github/instructions/links.instructions.md':
+        '---\napplyTo: "**"\ndescription: "See [x](gone.md)"\n---\n[gone](docs/gone.md) and [ok](README.md)\n',
+      'packages/app/.github/copilot-instructions.md': '<!-- note -->\n[gone](./gone.md)\n',
+    }),
+    [
+      '.github/copilot-instructions.md warning instructions/empty',
+      '.github/instructions/blank.instructions.md warning instructions/empty',
+      '.github/instructions/links.instructions.md:5 warning instructions/missing-file',
+      '.github/instructions/only.instructions.md warning instructions/empty',
+      'packages/app/.github/copilot-instructions.md:2 warning instructions/missing-file',
+    ],
+  );
+});
+
+test('Copilot frontmatter that does not parse is reported only when it sets a documented key, because frontmatter is optional', () => {
+  const files = {
+    '.github/instructions/late.instructions.md': '\n---\napplyTo: "**"\n---\nBody.\n',
+    '.github/instructions/quote.instructions.md': '---\napplyTo: "**/*.py\n---\nBody.\n',
+    '.github/instructions/open.instructions.md': '---\napplyTo: "**"\nBody.\n',
+    '.github/instructions/list.instructions.md': '---\n- a\n---\nBody.\n',
+    '.github/instructions/prose.instructions.md': '---\nSee: the guide: here\n\tindented\n---\nBody.\n',
+  };
+  assert.deepEqual(check(files), [
+    '.github/instructions/late.instructions.md:2 warning instructions/frontmatter',
+    '.github/instructions/open.instructions.md:1 warning instructions/frontmatter',
+    '.github/instructions/quote.instructions.md:2 warning instructions/frontmatter',
+  ]);
+  assert.deepEqual(
+    messages(files).filter((line) => !line.includes('quote')),
+    [
+      '.github/instructions/late.instructions.md:2: Frontmatter must start on line 1',
+      '.github/instructions/open.instructions.md:1: Frontmatter has no closing ---',
+    ],
+  );
+});
+
+test('Copilot instruction fields: typos and undocumented values are reported, a missing applyTo is not', () => {
+  assert.deepEqual(
+    messages({
+      '.github/instructions/typo.instructions.md': '---\napply-to: "**"\nexcludeAgents: code-review\nname: T\nfuture-key: 1\npaths: ["**"]\n---\nBody.\n',
+      '.github/instructions/list.instructions.md': '---\napplyTo:\n  - "**/*.py"\nexcludeAgent: code-reveiw\n---\nBody.\n',
+      '.github/instructions/values.instructions.md': '---\napplyTo: ""\nexcludeAgent: both\n---\nBody.\n',
+      '.github/instructions/number.instructions.md': '---\napplyTo: 5\n---\nBody.\n',
+      '.github/instructions/blank.instructions.md': '---\napplyTo:\nexcludeAgent: [code-review]\n---\nBody.\n',
+    }),
+    [
+      '.github/instructions/blank.instructions.md:2: applyTo is not a comma-separated string of glob patterns',
+      '.github/instructions/blank.instructions.md:3: excludeAgent is not a documented value | fix: use one of code-review, cloud-agent',
+      '.github/instructions/list.instructions.md:2: applyTo is not a comma-separated string of glob patterns',
+      '.github/instructions/list.instructions.md:4: excludeAgent "code-reveiw" is not a documented value | fix: did you mean "code-review"?',
+      '.github/instructions/number.instructions.md:2: applyTo "5" is not a comma-separated string of glob patterns',
+      '.github/instructions/typo.instructions.md:2: Unknown field "apply-to"; GitHub Copilot does not document it | fix: did you mean "applyTo"?',
+      '.github/instructions/typo.instructions.md:3: Unknown field "excludeAgents"; GitHub Copilot does not document it | fix: did you mean "excludeAgent"?',
+      '.github/instructions/values.instructions.md:2: applyTo "" is not a comma-separated string of glob patterns',
+      '.github/instructions/values.instructions.md:3: excludeAgent "both" is not a documented value | fix: use one of code-review, cloud-agent',
+    ],
+  );
+});
+
+test('misnamed Copilot instruction files are reported when their folder was scanned and the right name is free', () => {
+  const files = {
+    '.github/Copilot-Instructions.md': '# Rules\n',
+    '.github/instructions/python.md': '---\napplyTo: "**/*.py"\n---\nUse hints.\n',
+    '.github/instructions/web/ts.md': '---\napplyTo: "**/*.ts"\n---\nBody.\n',
+    '.github/instructions/web/ts.instructions.md': 'Body.\n',
+    '.github/instructions/web/note.md': '# Not an instruction file\n',
+  };
+  assert.deepEqual(messages(files), [
+    '.github/Copilot-Instructions.md: Named "Copilot-Instructions.md"; tools look for exactly copilot-instructions.md, so case-sensitive systems do not load it | fix: rename it to copilot-instructions.md',
+    '.github/instructions/python.md: Named "python.md"; Copilot reads path-specific instructions only from files whose names end in .instructions.md | fix: rename it to python.instructions.md',
+    '.github/instructions/web/ts.md: Named "ts.md"; Copilot reads path-specific instructions only from files whose names end in .instructions.md',
+  ]);
+  assert.deepEqual(check(files, '.github/instructions/python.md'), []);
+
+  const root = tree({ '.github/Copilot-Instructions.md': '# Rules\n' });
+  const discovery = discover(root);
+  discovery.paths.add(join(root, '.github', 'copilot-instructions.md'));
+  assert.deepEqual(checkInstructions(discovery).findings, []);
+});
+
+test('links in Copilot instruction files follow the same project-root rules as other instruction files', () => {
+  const files = {
+    '.github/copilot-instructions.md': '[a](docs/a.md) [b](./gone.md)\n',
+    '.github/instructions/x.instructions.md': '---\napplyTo: "**"\n---\n[c](docs/c.md)\n',
+  };
+  const unknown = checkInstructions(discover(tree(files)));
+  assert.equal(unknown.rootUnknown, true);
+  assert.deepEqual(unknown.findings.map((f) => `${f.line} ${f.id}`), ['1 instructions/missing-file']);
+
+  const known = checkInstructions(discover(tree({ '.git/': '', ...files })));
+  assert.equal(known.rootUnknown, false);
+  assert.deepEqual(known.findings.map((f) => `${f.line} ${f.id}`).sort(), [
+    '1 instructions/missing-file',
+    '1 instructions/missing-file',
+    '4 instructions/missing-file',
+  ]);
+});
+
+test('line endings and a byte-order mark change no Copilot instruction finding or line number', () => {
+  const files = {
+    '.git/': '',
+    '.github/copilot-instructions.md': '# Rules\n[gone](docs/gone.md)\n',
+    '.github/instructions/a.instructions.md': '---\napply-to: "**"\nexcludeAgent: both\n---\n[gone](docs/gone.md)\n',
+    '.github/instructions/b.instructions.md': '---\napplyTo: "**"\n---\n\n',
+  };
+  const windows = Object.fromEntries(
+    Object.entries(files).map(([path, text]) => [path, path.endsWith('/') ? text : `﻿${text.replace(/\n/g, '\r\n')}`]),
+  );
+  const expected = [
+    '.github/copilot-instructions.md:2 warning instructions/missing-file',
+    '.github/instructions/a.instructions.md:2 warning instructions/unknown-field',
+    '.github/instructions/a.instructions.md:3 warning instructions/field-value',
+    '.github/instructions/a.instructions.md:5 warning instructions/missing-file',
+    '.github/instructions/b.instructions.md warning instructions/empty',
+  ];
+  assert.deepEqual(check(files), expected);
+  assert.deepEqual(check(windows), expected);
+});

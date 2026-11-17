@@ -1,8 +1,18 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { caseVariant, pathStatus, type Discovery } from '../discover.js';
-import { quote, type Finding, type Label } from '../finding.js';
-import { scanMarkdown, splitLines, type Import, type Link } from '../parse.js';
+import { closest, quote, shown, type Finding, type Label } from '../finding.js';
+import {
+  frontmatterProblem,
+  parseFrontmatter,
+  scanMarkdown,
+  setsFrontmatterField,
+  splitLines,
+  type Field,
+  type Frontmatter,
+  type Import,
+  type Link,
+} from '../parse.js';
 
 type Report = (path: string, label: Label, id: string, message: string, line?: number, fix?: string) => void;
 
@@ -17,6 +27,8 @@ const claudeCodeSkipBytes = 4 * 1024 * 1024;
 const codexDefaultBytes = 32 * 1024;
 const maxImportHops = 4;
 const usuallyAbsent = new Set(['node_modules', 'dist', 'build', 'out', 'coverage']);
+const copilotFields = new Set(['applyTo', 'excludeAgent', 'name', 'description']);
+const excludeAgents = ['code-review', 'cloud-agent'];
 
 export function checkInstructions(discovery: Discovery): { findings: Finding[]; rootUnknown: boolean } {
   const findings: Finding[] = [];
@@ -32,6 +44,10 @@ export function checkInstructions(discovery: Discovery): { findings: Finding[]; 
   for (const file of discovery.files) {
     if (file.family !== 'instructions') continue;
     const { path } = file;
+    if (file.copilot) {
+      checkCopilot(path, file.copilot, file.nearMiss, discovery, report, skippedForRoot);
+      continue;
+    }
     if (file.nearMiss) {
       checkFileName(path, discovery, report);
       continue;
@@ -64,6 +80,87 @@ export function checkInstructions(discovery: Discovery): { findings: Finding[]; 
   checkCodexSize(loaded.filter((file) => !file.claude && basename(dirname(file.path)) !== '.claude'), discovery, report);
   checkUnreadAgentsMd(loaded, discovery, report, skippedForRoot);
   return { findings, rootUnknown };
+}
+
+// Copilot files never enter the Claude Code and Codex cross-file checks: neither tool reads them.
+function checkCopilot(
+  path: string,
+  kind: 'repository' | 'path',
+  nearMiss: boolean,
+  discovery: Discovery,
+  report: Report,
+  skippedForRoot: () => void,
+): void {
+  if (nearMiss) return checkCopilotFileName(path, kind, discovery, report);
+
+  const text = readFileSync(path, 'utf8');
+  const frontmatter = kind === 'path' ? parseFrontmatter(text) : undefined;
+  if (frontmatter) checkCopilotFrontmatter(path, text, frontmatter, report);
+
+  const bodyLine = frontmatter?.status === 'ok' ? frontmatter.bodyLine : 1;
+  if (splitLines(text).slice(bodyLine - 1).join('\n').trim() === '') {
+    report(path, 'warning', 'instructions/empty', bodyLine === 1 ? 'Empty file; it gives no instructions' : 'Only frontmatter; it gives no instructions');
+    return;
+  }
+  checkLinks(path, scanMarkdown(text, bodyLine).links, discovery, report, skippedForRoot);
+}
+
+function checkCopilotFileName(path: string, kind: 'repository' | 'path', discovery: Discovery, report: Report): void {
+  const name = basename(path);
+  const dir = dirname(path);
+  const expected = kind === 'repository' ? 'copilot-instructions.md' : name.replace(/\.md$/, '.instructions.md');
+  const taken = discovery.paths.has(join(dir, expected)) || discovery.symlinks.includes(join(dir, expected));
+  if (!discovery.paths.has(dir) || (kind === 'repository' && taken)) return;
+  report(
+    path,
+    'warning',
+    'instructions/file-name',
+    kind === 'repository'
+      ? `Named ${quote(name)}; tools look for exactly ${expected}, so case-sensitive systems do not load it`
+      : `Named ${quote(name)}; Copilot reads path-specific instructions only from files whose names end in .instructions.md`,
+    undefined,
+    taken ? undefined : `rename it to ${expected}`,
+  );
+}
+
+function checkCopilotFrontmatter(path: string, text: string, frontmatter: Frontmatter, report: Report): void {
+  if (frontmatter.status === 'ok') return checkCopilotFields(path, frontmatter.fields, report);
+  // Frontmatter is optional, so only a block that sets a documented key counts as an attempt at it.
+  if (frontmatter.status === 'none' && frontmatter.delimiterLine === undefined) return;
+  if (!setsFrontmatterField(text, copilotFields)) return;
+  if (frontmatter.status === 'none') {
+    report(path, 'warning', 'instructions/frontmatter', 'Frontmatter must start on line 1', frontmatter.delimiterLine);
+    return;
+  }
+  const { problem, line } = frontmatterProblem(frontmatter);
+  report(path, 'warning', 'instructions/frontmatter', `Frontmatter ${problem}`, line);
+}
+
+// A missing applyTo is not reported: VS Code documents it as optional, and a file without it can be attached by hand.
+function checkCopilotFields(path: string, fields: Map<string, Field>, report: Report): void {
+  for (const [key, field] of fields) {
+    const suggestion = copilotFields.has(key) ? undefined : closest(key, copilotFields);
+    if (!suggestion) continue;
+    report(path, 'warning', 'instructions/unknown-field', `Unknown field ${quote(key)}; GitHub Copilot does not document it`, field.line, `did you mean ${quote(suggestion)}?`);
+  }
+
+  const applyTo = fields.get('applyTo');
+  if (applyTo && !(typeof applyTo.value === 'string' && applyTo.value.trim() !== '')) {
+    report(path, 'warning', 'instructions/field-value', `applyTo${shown(applyTo.value)} is not a comma-separated string of glob patterns`, applyTo.line);
+  }
+
+  const exclude = fields.get('excludeAgent');
+  if (exclude && !(typeof exclude.value === 'string' && excludeAgents.includes(exclude.value))) {
+    const suggestion = typeof exclude.value === 'string' ? closest(exclude.value, excludeAgents) : undefined;
+    report(
+      path,
+      'warning',
+      'instructions/field-value',
+      `excludeAgent${shown(exclude.value)} is not a documented value`,
+      exclude.line,
+      suggestion ? `did you mean ${quote(suggestion)}?` : `use one of ${excludeAgents.join(', ')}`,
+    );
+  }
 }
 
 function checkFileName(path: string, discovery: Discovery, report: Report): void {

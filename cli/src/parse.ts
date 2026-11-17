@@ -53,6 +53,22 @@ export function parseFrontmatter(text: string): Frontmatter {
   return parseYaml(lines.slice(1, end).join('\n'), end + 2);
 }
 
+export function frontmatterProblem(frontmatter: Exclude<Frontmatter, { status: 'none' | 'ok' }>): { problem: string; line: number } {
+  if (frontmatter.status === 'invalid') return { problem: `YAML does not parse (${frontmatter.message})`, line: frontmatter.line };
+  if (frontmatter.status === 'unclosed') return { problem: 'has no closing ---', line: 1 };
+  return { problem: 'is not a set of key: value fields', line: 2 };
+}
+
+// For a file whose frontmatter does not parse: does the block that opens it set one of these keys?
+export function setsFrontmatterField(text: string, fields: Set<string>): boolean {
+  const lines = splitLines(text);
+  const start = lines.findIndex((line) => line.trim() !== '');
+  for (let i = start + 1; i < lines.length && !/^---[ \t]*$/.test(lines[i]); i++) {
+    if (fields.has(/^([\w-]+)[ \t]*:/.exec(lines[i])?.[1] ?? '')) return true;
+  }
+  return false;
+}
+
 function parseYaml(source: string, bodyLine: number): Frontmatter {
   const strict = parseMapping(source, bodyLine);
   if (strict.status !== 'invalid') return strict;

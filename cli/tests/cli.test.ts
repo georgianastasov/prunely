@@ -324,6 +324,36 @@ test('scan checks skills, agents, and instruction files together', () => {
   assert.equal(run(['scan'], root).stdout, result.stdout);
 });
 
+test('scan checks Copilot instruction files with Copilot rules, and warnings alone exit 0', () => {
+  const root = tree({
+    '.git/': '',
+    '.github/copilot-instructions.md': '# Rules\nSee [setup](docs/setup.md).\n',
+    '.github/instructions/python.instructions.md': '---\napply-to: "**/*.py"\n---\nUse type hints.\n',
+  });
+  const result = run(['scan'], root);
+  assert.equal(result.status, 0);
+  assert.equal(
+    result.stdout,
+    [
+      'Prunely — 2 files scanned',
+      '2 instructions',
+      'Skipped: .git/',
+      '',
+      '.github/copilot-instructions.md:2  warning  instructions/missing-file',
+      '  "docs/setup.md" does not exist.',
+      '',
+      '.github/instructions/python.instructions.md:2  warning  instructions/unknown-field',
+      '  Unknown field "apply-to"; GitHub Copilot does not document it.',
+      '  fix: did you mean "applyTo"?',
+      '',
+      rule,
+      '2 warnings in 2 files',
+      'No files changed.',
+      '',
+    ].join('\n'),
+  );
+});
+
 test('piped output is plain; FORCE_COLOR colors it without changing text, exit code, or streams; NO_COLOR wins', () => {
   const root = tree({ '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nReview code.\n', 'CLAUDE.md': '# Project\n' });
   const plain = run(['scan'], root);
@@ -352,6 +382,7 @@ test('scan with nothing to scan lists the recognized locations and exits 0', () 
   assert.match(result.stdout, /^Prunely — nothing to scan in docs\nPrunely looks for:\n/);
   assert.match(result.stdout, /SKILL\.md in \.claude\/skills\/<name>\/, \.agents\/skills\/<name>\/, \.github\/skills\/<name>\/, or a plugin/);
   assert.match(result.stdout, /Markdown files in \.github\/agents\/, and \*\.agent\.md in a plugin's com\.github\.copilot\/agents\/\n/);
+  assert.match(result.stdout, /\.github\/copilot-instructions\.md, and \*\.instructions\.md in \.github\/instructions\/\n/);
   assert.match(result.stdout, /CLAUDE\.md, \.claude\/CLAUDE\.md, and AGENTS\.md in any directory\n\nNo files changed\.\n$/);
 });
 

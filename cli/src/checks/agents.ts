@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
 import type { DiscoveredFile, Discovery } from '../discover.js';
-import { closest, quote, type Finding, type Label } from '../finding.js';
-import { parseFrontmatter, splitLines, type Field, type Frontmatter } from '../parse.js';
+import { closest, quote, shown, type Finding, type Label } from '../finding.js';
+import { frontmatterProblem, parseFrontmatter, setsFrontmatterField, splitLines, type Field, type Frontmatter } from '../parse.js';
 
 type Agent = Extract<DiscoveredFile, { family: 'agent' }>;
 type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
@@ -95,7 +95,7 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
   const text = readFileSync(agent.path, 'utf8');
   const frontmatter = parseFrontmatter(text);
   const broken = frontmatter.status === 'none' ? frontmatter.delimiterLine !== undefined : frontmatter.status !== 'ok';
-  if (broken && !plugin && !setsAgentField(text, documentedFields)) return undefined;
+  if (broken && !plugin && !setsFrontmatterField(text, documentedFields)) return undefined;
 
   if (frontmatter.status === 'none') {
     const { delimiterLine } = frontmatter;
@@ -141,21 +141,6 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
   return name && !nameProblem && typeof name.value === 'string' ? { name: name.value, line: name.line } : undefined;
 }
 
-function frontmatterProblem(frontmatter: Exclude<Frontmatter, { status: 'none' | 'ok' }>): { problem: string; line: number } {
-  if (frontmatter.status === 'invalid') return { problem: `YAML does not parse (${frontmatter.message})`, line: frontmatter.line };
-  if (frontmatter.status === 'unclosed') return { problem: 'has no closing ---', line: 1 };
-  return { problem: 'is not a set of key: value fields', line: 2 };
-}
-
-function setsAgentField(text: string, fields: Set<string>): boolean {
-  const lines = splitLines(text);
-  const start = lines.findIndex((line) => line.trim() !== '');
-  for (let i = start + 1; i < lines.length && !/^---[ \t]*$/.test(lines[i]); i++) {
-    if (fields.has(/^([\w-]+)[ \t]*:/.exec(lines[i])?.[1] ?? '')) return true;
-  }
-  return false;
-}
-
 function checkCopilotAgent(agent: Agent, report: Report): void {
   const file = basename(agent.path);
   const text = readFileSync(agent.path, 'utf8');
@@ -198,7 +183,7 @@ function checkCopilotAgent(agent: Agent, report: Report): void {
 function declaresCopilotAgent(text: string, frontmatter: Frontmatter): boolean {
   if (frontmatter.status === 'ok') return [...frontmatter.fields.keys()].some((key) => copilotFields.has(key));
   if (frontmatter.status === 'none' && frontmatter.delimiterLine === undefined) return false;
-  return setsAgentField(text, copilotFields);
+  return setsFrontmatterField(text, copilotFields);
 }
 
 // Copilot's schema changes often and its documentation does not say how unknown keys are handled, so only likely typos are reported.
@@ -305,9 +290,6 @@ function checkFields(fields: Map<string, Field>, plugin: boolean, report: Report
   }
 }
 
-function shown(value: unknown): string {
-  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? ` ${quote(String(value))}` : '';
-}
 
 function duplicateNames(named: NamedAgent[]): Finding[] {
   const first = new Map<string, NamedAgent>();
