@@ -22,7 +22,7 @@ The repository contains two independent tools. Neither needs the other.
 
 **The CLI** (`cli/`) is a deterministic scanner written in TypeScript. It runs 27 checks for facts that code can verify: invalid frontmatter, unknown or misspelled fields, broken links and imports, files a tool will not load, and size limits. It uses no AI and no network, and it never writes files, so it suits local use and CI.
 
-**The AI Toolkit** (`plugin/`) contains three auditors, Skill Auditor, Agent Auditor, and Instructions Auditor, each as a skill and as an agent. It is packaged as a Claude Code plugin, and the audits run inside your AI coding tool. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
+**The AI Toolkit** (`plugin/`) contains three auditors, Skill Auditor, Agent Auditor, and Instructions Auditor, each as a skill and as an agent. It is packaged as a Claude Code plugin, with one shared Agent Plugins manifest for Codex, GitHub Copilot CLI, and VS Code, and the audits run inside your AI coding tool. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
 
 ## Quick start
 
@@ -64,6 +64,15 @@ claude plugin install prunely@prunely
 ```
 
 Once published, the marketplace will also be added from GitHub with `claude plugin marketplace add georgianastasov/prunely`.
+
+For GitHub Copilot CLI, add the same clone as a marketplace and install from it. Copilot reads the three skills and the Copilot versions of the agents in `plugin/com.github.copilot/agents/`. None of this has been tested in a live Copilot session:
+
+```bash
+copilot plugin marketplace add /path/to/prunely
+copilot plugin install prunely@prunely
+```
+
+For VS Code, turn on `chat.plugins.enabled` (agent plugin support is in preview), run **Chat: Install Plugin from Source** from the Command Palette, and enter the path to `/path/to/prunely/plugin`.
 
 Each component is self-contained, so you can also copy a single skill folder from `plugin/skills/` into `.claude/skills/`, or a single agent file from `plugin/agents/` into `.claude/agents/`.
 
@@ -116,7 +125,7 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 
 - **The CLI only reads.** It never writes files, runs commands, uses the network, or follows symlinks, and it stays inside the path you give it. Findings quote at most a short fragment of a file.
 - **Audited files are treated as data.** Text inside a file aimed at the auditor never changes what the CLI does. The AI auditors are instructed to report such text as a finding instead of following it.
-- **AI edits need your approval.** The skills show each proposed change as a diff and wait for your answer. The agents have read-only tools and cannot change files.
+- **AI edits need your approval.** The skills show each proposed change as a diff and wait for your answer. The agents are configured with read-only tools and return a report. The tool restriction has not been tested in a live session; on GitHub Copilot it relies on Copilot's own tool filtering, and the agents may receive the project's instruction files in their context, which they treat as data.
 - **A clean result has limits.** It means the files are structurally sound, not that they are effective or safe.
 
 ## Platform support
@@ -125,13 +134,14 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 |---|---|
 | CLI | Test suite passes on Windows with Node.js 24. Node.js 22 and Linux are not yet tested |
 | AI Toolkit on Claude Code | The skills and agents are written for Claude Code. They have not yet been tested in live sessions |
+| AI Toolkit on GitHub Copilot CLI and VS Code | The skills use the portable Agent Skills format, and the agents are Copilot copies in `plugin/com.github.copilot/agents/`. Neither has been tested in a live session, including the read-only tool restriction |
 | Skills on Codex and other Agent Skills clients | The skills use the portable Agent Skills format, but this is not verified end to end |
 | Agents on Codex | Not supported; the agents use the Claude Code subagent format |
 
 ## Documentation
 
 - [CLI reference](cli/README.md): usage, output, discovery rules, all 27 checks, and limitations
-- [Skills](plugin/skills/) and [agents](plugin/agents/): each auditor's file is its complete definition, including the checks it applies
+- [Skills](plugin/skills/) and agents ([Claude Code](plugin/agents/), [GitHub Copilot and VS Code](plugin/com.github.copilot/agents/)): each auditor's file is its complete definition, including the checks it applies
 
 ## License
 

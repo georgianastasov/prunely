@@ -2,5 +2,6 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "prunely",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Audits AI agent skills, agent definitions, and instruction files (CLAUDE.md, AGENTS.md), and proposes minimal edits that are applied only after you approve them."
 }
