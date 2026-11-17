@@ -59,6 +59,25 @@ test('finds files in nested directories', () => {
   ]);
 });
 
+test('recognizes GitHub Copilot skills under .github at any depth, and nothing else there', () => {
+  const root = tree({
+    '.github/skills/review/SKILL.md': '',
+    '.github/skills/review/reference.md': '',
+    '.github/skills/review/nested/SKILL.md': '',
+    '.github/skills/SKILL.md': '',
+    '.github/skills/lint/skill.md': '',
+    '.github/workflows/SKILL.md': '',
+    '.github/ISSUE_TEMPLATE/bug.md': '',
+    'packages/app/.github/skills/deploy/SKILL.md': '',
+    'github/skills/orphan/SKILL.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'skill .github near-miss  .github/skills/lint/skill.md',
+    'skill .github  .github/skills/review/SKILL.md',
+    'skill .github  packages/app/.github/skills/deploy/SKILL.md',
+  ]);
+});
+
 test('recognizes Claude Code, portable, and dual plugin roots; only Claude Code manifests carry agents', () => {
   const root = tree({
     'claude/.claude-plugin/plugin.json': '{"name": "claude"}',

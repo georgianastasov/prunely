@@ -213,6 +213,106 @@ test('unknown fields are flagged everywhere; Claude Code fields only under .agen
   );
 });
 
+test('valid GitHub Copilot skills, with every field Copilot documents, produce no findings', () => {
+  assert.deepEqual(
+    check({
+      '.github/skills/review/SKILL.md': skill(
+        'review',
+        'argument-hint: "[file]"\nuser-invocable: false\ndisable-model-invocation: true\ncontext: fork\nallowed-tools: shell\nlicense: MIT\ncompatibility: Requires Python 3\nmetadata:\n  version: "1.0"\n',
+        'See [the reference](reference.md).\n',
+      ),
+      '.github/skills/review/reference.md': '',
+      'packages/app/.github/skills/lint/SKILL.md': skill('lint'),
+    }),
+    [],
+  );
+});
+
+test('Copilot documents four extension fields; each location reports the others in its own terms', () => {
+  const extra = 'user-invocable: false\nhooks: {}\nversion: 2\n';
+  const root = tree({
+    '.github/skills/a/SKILL.md': skill('a', extra),
+    '.agents/skills/a/SKILL.md': skill('a', extra),
+    '.claude/skills/a/SKILL.md': skill('a', extra),
+  });
+  const lines = checkSkills(discover(root))
+    .map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line} ${f.id} ${f.message}`)
+    .sort();
+  assert.deepEqual(lines, [
+    '.agents/skills/a/SKILL.md:4 skill/non-portable-field "user-invocable" is a Claude Code and GitHub Copilot field; other tools that load this skill ignore or reject it',
+    '.agents/skills/a/SKILL.md:5 skill/non-portable-field "hooks" is a Claude Code field; other tools that load this skill ignore or reject it',
+    '.agents/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version". Claude Code ignores it and stricter tools reject it',
+    '.claude/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version". Claude Code ignores it and stricter tools reject it',
+    '.github/skills/a/SKILL.md:5 skill/non-portable-field "hooks" is a Claude Code field; GitHub Copilot does not document it',
+    '.github/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version"; GitHub Copilot does not document it',
+  ]);
+});
+
+test('a field-name suggestion for a Copilot skill names only fields Copilot documents', () => {
+  const typos = 'dissable-model-invocation: true\nwhen-to-use: x\n';
+  const root = tree({ '.github/skills/a/SKILL.md': skill('a', typos), '.agents/skills/a/SKILL.md': skill('a', typos) });
+  assert.deepEqual(
+    checkSkills(discover(root)).map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line}${f.fix ? ` | fix: ${f.fix}` : ''}`),
+    [
+      '.agents/skills/a/SKILL.md:4 | fix: did you mean "disable-model-invocation"?',
+      '.agents/skills/a/SKILL.md:5 | fix: did you mean "when_to_use"?',
+      '.github/skills/a/SKILL.md:4 | fix: did you mean "disable-model-invocation"?',
+      '.github/skills/a/SKILL.md:5',
+    ],
+  );
+});
+
+test('Copilot skills get the portable checks, and their messages do not describe Claude Code', () => {
+  const root = tree({
+    '.github/skills/none/SKILL.md': '# No frontmatter\n',
+    '.github/skills/late/SKILL.md': `\n${skill('late')}`,
+    '.github/skills/quote/SKILL.md': `---\nname: quote\ndescription: "${description}\n---\n`,
+    '.github/skills/missing/SKILL.md': `---\ndescription: ${description}\n---\n`,
+    '.github/skills/other/SKILL.md': skill('different'),
+    '.github/skills/Upper/SKILL.md': skill('Upper'),
+    '.github/skills/angle/SKILL.md': skill('"a<b"'),
+    '.github/skills/nodesc/SKILL.md': '---\nname: nodesc\n---\n',
+    '.github/skills/tools/SKILL.md': skill('tools', 'allowed-tools: [shell]\n'),
+    '.github/skills/long/SKILL.md': skill('long', '', 'line\n'.repeat(496)),
+    '.github/skills/refs/SKILL.md': skill('refs', '', '[missing](missing.md) [up](../shared.md)\n'),
+    '.github/skills/shared.md': '',
+    '.github/skills/x/skill.md': skill('x'),
+  });
+  const findings = checkSkills(discover(root));
+  assert.deepEqual(
+    findings
+      .map((f) => `${relative(root, f.path).split(sep).join('/')}${f.line ? `:${f.line}` : ''} ${f.label} ${f.id}`)
+      .sort(),
+    [
+      '.github/skills/Upper/SKILL.md:2 warning skill/name',
+      '.github/skills/angle/SKILL.md:2 warning skill/name',
+      '.github/skills/late/SKILL.md:2 error skill/frontmatter',
+      '.github/skills/long/SKILL.md warning skill/length',
+      '.github/skills/missing/SKILL.md:1 error skill/name',
+      '.github/skills/nodesc/SKILL.md:1 error skill/description',
+      '.github/skills/none/SKILL.md:1 error skill/frontmatter',
+      '.github/skills/other/SKILL.md:2 warning skill/name-mismatch',
+      '.github/skills/quote/SKILL.md:3 error skill/frontmatter',
+      '.github/skills/refs/SKILL.md:5 warning skill/missing-file',
+      '.github/skills/refs/SKILL.md:5 warning skill/reference-path',
+      '.github/skills/tools/SKILL.md:4 warning skill/field-value',
+      '.github/skills/x/skill.md error skill/file-name',
+    ],
+  );
+  assert.deepEqual(findings.filter((f) => f.message.includes('Claude Code')), []);
+  assert.equal(
+    findings.find((f) => f.id === 'skill/name' && f.message.startsWith('No name'))?.message,
+    'No name; the Agent Skills spec and GitHub Copilot require one',
+  );
+});
+
+test('a Copilot skill given as a single file is still checked as a Copilot skill', () => {
+  assert.deepEqual(
+    check({ '.github/skills/x/SKILL.md': skill('y', 'hooks: {}\n') }, '.github/skills/x/SKILL.md'),
+    ['.github/skills/x/SKILL.md:2 warning skill/name-mismatch', '.github/skills/x/SKILL.md:4 warning skill/non-portable-field'],
+  );
+});
+
 test('SKILL.md of 500 lines or more is flagged', () => {
   assert.deepEqual(
     check({

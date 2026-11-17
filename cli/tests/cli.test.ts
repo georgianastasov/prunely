@@ -350,6 +350,7 @@ test('scan with nothing to scan lists the recognized locations and exits 0', () 
   const result = run(['scan', 'docs'], root);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^Prunely — nothing to scan in docs\nPrunely looks for:\n/);
+  assert.match(result.stdout, /SKILL\.md in \.claude\/skills\/<name>\/, \.agents\/skills\/<name>\/, \.github\/skills\/<name>\/, or a plugin/);
   assert.match(result.stdout, /CLAUDE\.md, \.claude\/CLAUDE\.md, and AGENTS\.md in any directory\n\nNo files changed\.\n$/);
 });
 

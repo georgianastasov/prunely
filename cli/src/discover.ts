@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
-type SkillLocation = '.claude' | '.agents' | 'plugin' | 'portable-plugin' | 'dual-plugin';
+type SkillLocation = '.claude' | '.agents' | '.github' | 'plugin' | 'portable-plugin' | 'dual-plugin';
 type AgentLocation = '.claude' | 'plugin';
 type PluginKind = 'claude' | 'portable' | 'dual';
 
@@ -99,7 +99,7 @@ function classify(path: string, plugins: Map<string, PluginKind>): DiscoveredFil
 
 function skillLocation(base: string, plugins: Map<string, PluginKind>): SkillLocation | undefined {
   const name = basename(base);
-  if (name === '.claude' || name === '.agents') return name;
+  if (name === '.claude' || name === '.agents' || name === '.github') return name;
   const kind = plugins.get(base);
   if (kind === 'claude') return 'plugin';
   if (kind === 'portable') return 'portable-plugin';

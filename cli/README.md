@@ -75,7 +75,7 @@ Each finding starts with the file and line, a label, and a check ID, followed by
 
 | Family | Recognized locations |
 |---|---|
-| Skills | `skills/<name>/SKILL.md` under `.claude/`, `.agents/`, or a plugin root |
+| Skills | `skills/<name>/SKILL.md` under `.claude/`, `.agents/`, `.github/` (GitHub Copilot), or a plugin root |
 | Agents (Claude Code subagents) | `.claude/agents/**/*.md`, and `agents/**/*.md` under a Claude Code plugin root |
 | Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md` in any folder |
 
@@ -94,6 +94,7 @@ The label depends on which clients read the skill:
 
 - **Claude Code:** `.claude/skills/`, and plugins with only a Claude Code manifest.
 - **Portable** (the Agent Skills specification and Codex): `.agents/skills/`, and plugins with only a portable manifest.
+- **GitHub Copilot:** `.github/skills/`. Checked against the Portable column, except that the four fields Copilot documents beyond the specification (`argument-hint`, `user-invocable`, `disable-model-invocation`, `context`) are accepted, and messages name GitHub Copilot instead of Claude Code.
 - Plugins with both manifests are checked against both columns, and the stricter label applies.
 
 | ID | Claude Code | Portable | Reports |
@@ -109,8 +110,8 @@ The label depends on which clients read the skill:
 | `skill/description` | warning | warning | `description` over 1,024 characters |
 | `skill/field-value` | warning | warning | `compatibility` not 1 to 500 characters, or `metadata` not a mapping |
 | `skill/field-value` | — | warning | `allowed-tools` not a space-separated string |
-| `skill/unknown-field` | warning | warning | A key that is neither an Agent Skills field nor a Claude Code field, so it is ignored (often a typo) |
-| `skill/non-portable-field` | — | warning | A Claude Code-only key, such as `disable-model-invocation` |
+| `skill/unknown-field` | warning | warning | A key that is neither an Agent Skills field nor a Claude Code field, so it is ignored (often a typo). In `.github/skills/`, a key that is neither an Agent Skills field nor one Copilot documents; Claude Code-only keys are reported as non-portable instead |
+| `skill/non-portable-field` | — | warning | A key outside the Agent Skills specification that only some tools read: `disable-model-invocation`, `user-invocable`, `argument-hint`, and `context` (Claude Code and GitHub Copilot), or a Claude Code-only key such as `hooks`. In `.github/skills/`, only the Claude Code-only keys, which Copilot does not document |
 | `skill/length` | warning | warning | `SKILL.md` is 500 lines or longer |
 | `skill/missing-file` | warning | warning | A link to a file that does not exist in the skill folder |
 | `skill/reference-path` | warning | warning | A link with backslashes, an absolute path, or `../` that leaves the skill folder |
@@ -160,7 +161,8 @@ Judgment belongs to Prunely's AI auditors, which change files only after you app
 - **Conservative Markdown parsing.** Only inline links and images are read. Reference-style links, and links in list items indented four spaces after a blank line, are missed. Anything inside code is ignored, but a code span is not recognized when it continues onto a line that starts with a symbol such as `-`, `#`, or `<`.
 - **Unverifiable targets are skipped.** Links and imports that point outside the scan, into `.git` or `node_modules`, through a symlink, or to files that are usually absent from a checkout (`.env`, `dist/`, `build/`, `out/`, `coverage/`) are never reported. Scanning a single file checks only that file.
 - **Codex size is a lower bound.** `AGENTS.override.md`, fallback file names, and your global `AGENTS.md` are not counted.
-- **Platform facts change.** Field lists, values, and limits follow the Claude Code and Codex documentation as of November 2026.
+- **Platform facts change.** Field lists, values, and limits follow the Claude Code, Codex, and GitHub Copilot documentation as of November 2026.
+- **Copilot skills are partly undocumented.** GitHub's and VS Code's pages do not say how Copilot treats unknown skill fields or the format of `allowed-tools`. `.github/skills/` therefore reports them only as fields Copilot does not document, and applies the Agent Skills specification's `allowed-tools` format.
 
 ## Safety
 

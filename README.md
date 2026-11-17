@@ -10,7 +10,7 @@ These files are easy to write and easy to get subtly wrong. A misspelled frontma
 
 | Family | Files |
 |---|---|
-| Skills | `SKILL.md` in `.claude/skills/<name>/`, `.agents/skills/<name>/`, or a plugin's `skills/<name>/` |
+| Skills | `SKILL.md` in `.claude/skills/<name>/`, `.agents/skills/<name>/`, `.github/skills/<name>/` (GitHub Copilot), or a plugin's `skills/<name>/` |
 | Agents | Claude Code subagents in `.claude/agents/`, or a plugin's `agents/` |
 | Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md`, in any folder |
 

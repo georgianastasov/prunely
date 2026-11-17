@@ -4,7 +4,7 @@ import type { Discovery } from './discover.js';
 import type { Finding } from './finding.js';
 
 const locations = `Prunely looks for:
-  SKILL.md in .claude/skills/<name>/, .agents/skills/<name>/, or a plugin's skills/<name>/
+  SKILL.md in .claude/skills/<name>/, .agents/skills/<name>/, .github/skills/<name>/, or a plugin's skills/<name>/
   Markdown files in .claude/agents/ or a Claude Code plugin's agents/
   CLAUDE.md, .claude/CLAUDE.md, and AGENTS.md in any directory`;
 

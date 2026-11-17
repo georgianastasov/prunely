@@ -8,7 +8,7 @@ type Skill = Extract<DiscoveredFile, { family: 'skill' }>;
 type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
 
 const validName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const portableLocations = new Set<Skill['location']>(['.agents', 'portable-plugin', 'dual-plugin']);
+const portableLocations = new Set<Skill['location']>(['.agents', '.github', 'portable-plugin', 'dual-plugin']);
 const claudeCodeLocations = new Set<Skill['location']>(['.claude', 'plugin', 'dual-plugin']);
 const specFields = new Set(['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']);
 const claudeCodeFields = new Set([
@@ -27,6 +27,8 @@ const claudeCodeFields = new Set([
   'paths',
   'shell',
 ]);
+// The VS Code skills documentation lists these for GitHub Copilot; all four are also Claude Code fields.
+const copilotFields = new Set(['argument-hint', 'user-invocable', 'disable-model-invocation', 'context']);
 
 export function checkSkills(discovery: Discovery): Finding[] {
   return discovery.files.flatMap((file) => (file.family === 'skill' ? checkSkill(file, discovery) : []));
@@ -46,6 +48,7 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
   };
   const portable = portableLocations.has(skill.location);
   const claudeCode = claudeCodeLocations.has(skill.location);
+  const copilot = skill.location === '.github';
 
   if (skill.nearMiss && folderScanned) {
     report('error', 'skill/file-name', `Named ${quote(basename(skill.path))}; tools look for exactly SKILL.md, so case-sensitive systems miss it`, undefined, 'rename it to SKILL.md');
@@ -65,12 +68,12 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
       const subject = key === undefined ? 'A value' : `The ${quote(key)} value`;
       report('warning', 'skill/frontmatter', `${subject} has an unquoted ": "; Claude Code and lenient tools accept it, strict YAML parsers reject it`, colonLine, 'put the value in quotes');
     }
-    checkName(frontmatter.fields.get('name'), basename(folder), portable, claudeCode, report);
+    checkName(frontmatter.fields.get('name'), basename(folder), portable, claudeCode, copilot, report);
     checkDescription(frontmatter.fields.get('description'), report);
     checkFieldValues(frontmatter.fields, portable, report);
-    checkFieldNames(frontmatter.fields, portable, report);
+    checkFieldNames(frontmatter.fields, portable, copilot, report);
   } else {
-    checkFrontmatter(frontmatter, report);
+    checkFrontmatter(frontmatter, copilot, report);
   }
 
   const bodyLine = 'bodyLine' in frontmatter ? frontmatter.bodyLine : frontmatter.status === 'none' ? 1 : undefined;
@@ -78,16 +81,16 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
   return findings;
 }
 
-function checkFrontmatter(frontmatter: Exclude<Frontmatter, { status: 'ok' }>, report: Report): void {
+function checkFrontmatter(frontmatter: Exclude<Frontmatter, { status: 'ok' }>, copilot: boolean, report: Report): void {
   const id = 'skill/frontmatter';
   if (frontmatter.status === 'none' && frontmatter.delimiterLine) {
-    report('error', id, 'Frontmatter must start on line 1; Claude Code reads the whole file as skill content', frontmatter.delimiterLine, 'remove the blank lines above the opening ---');
+    report('error', id, copilot ? 'Frontmatter must start on line 1' : 'Frontmatter must start on line 1; Claude Code reads the whole file as skill content', frontmatter.delimiterLine, 'remove the blank lines above the opening ---');
   } else if (frontmatter.status === 'none') {
     report('error', id, 'No YAML frontmatter, so the skill has no name or description fields', 1);
   } else if (frontmatter.status === 'unclosed') {
     report('error', id, 'Frontmatter has no closing ---', 1);
   } else if (frontmatter.status === 'invalid') {
-    report('error', id, `Frontmatter YAML does not parse (${frontmatter.message}); Claude Code loads the skill with no fields`, frontmatter.line);
+    report('error', id, `Frontmatter YAML does not parse (${frontmatter.message})${copilot ? '' : '; Claude Code loads the skill with no fields'}`, frontmatter.line);
   } else {
     report('error', id, 'Frontmatter is not a set of key: value fields', 2);
   }
@@ -98,13 +101,14 @@ function checkName(
   folderName: string,
   portable: boolean,
   claudeCode: boolean,
+  copilot: boolean,
   report: Report,
 ): void {
   const id = 'skill/name';
   const folderIsName = validName.test(folderName) && folderName.length <= 64;
   if (!field || field.value === null || (typeof field.value === 'string' && field.value.trim() === '')) {
     const fix = folderIsName ? `add name: ${folderName}` : undefined;
-    if (portable) report('error', id, 'No name; the Agent Skills spec and Codex require one', field?.line ?? 1, fix);
+    if (portable) report('error', id, `No name; the Agent Skills spec and ${copilot ? 'GitHub Copilot' : 'Codex'} require one`, field?.line ?? 1, fix);
     return;
   }
 
@@ -159,20 +163,28 @@ function checkFieldValues(fields: Map<string, Field>, portable: boolean, report:
   }
 }
 
-function checkFieldNames(fields: Map<string, Field>, portable: boolean, report: Report): void {
+function checkFieldNames(fields: Map<string, Field>, portable: boolean, copilot: boolean, report: Report): void {
+  const known = copilot ? [...specFields, ...copilotFields] : [...specFields, ...claudeCodeFields];
   for (const [key, field] of fields) {
     if (specFields.has(key)) continue;
     if (!claudeCodeFields.has(key)) {
-      const suggestion = closest(key, [...specFields, ...claudeCodeFields]);
+      const suggestion = closest(key, known);
       report(
         'warning',
         'skill/unknown-field',
-        `Unknown field ${quote(key)}. Claude Code ignores it and stricter tools reject it`,
+        copilot
+          ? `Unknown field ${quote(key)}; GitHub Copilot does not document it`
+          : `Unknown field ${quote(key)}. Claude Code ignores it and stricter tools reject it`,
         field.line,
         suggestion && `did you mean ${quote(suggestion)}?`,
       );
+    } else if (copilot) {
+      if (!copilotFields.has(key)) {
+        report('warning', 'skill/non-portable-field', `${quote(key)} is a Claude Code field; GitHub Copilot does not document it`, field.line);
+      }
     } else if (portable) {
-      report('warning', 'skill/non-portable-field', `${quote(key)} is a Claude Code field; other tools that load this skill ignore or reject it`, field.line);
+      const readers = copilotFields.has(key) ? 'Claude Code and GitHub Copilot field' : 'Claude Code field';
+      report('warning', 'skill/non-portable-field', `${quote(key)} is a ${readers}; other tools that load this skill ignore or reject it`, field.line);
     }
   }
 }
