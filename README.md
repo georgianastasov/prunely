@@ -136,7 +136,7 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 | AI Toolkit on Claude Code | The skills and agents are written for Claude Code. They have not yet been tested in live sessions |
 | AI Toolkit on GitHub Copilot CLI and VS Code | The skills use the portable Agent Skills format, and the agents are Copilot copies in `plugin/com.github.copilot/agents/`. Neither has been tested in a live session, including the read-only tool restriction |
 | Skills on Codex and other Agent Skills clients | The skills use the portable Agent Skills format, but this is not verified end to end |
-| Agents on Codex | Not supported; the agents use the Claude Code subagent format |
+| Agents on Codex | Deferred for v0.1.0, so Codex gets the skills only. Codex custom agents inherit the parent session's sandbox and cannot enforce read-only, and Codex plugins have no documented agent component |
 
 ## Documentation
 
