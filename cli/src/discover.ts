@@ -2,7 +2,7 @@ import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 type SkillLocation = '.claude' | '.agents' | '.github' | 'plugin' | 'portable-plugin' | 'dual-plugin';
-type AgentLocation = '.claude' | 'plugin';
+type AgentLocation = '.claude' | 'plugin' | '.github' | 'copilot-plugin';
 type PluginKind = 'claude' | 'portable' | 'dual';
 
 export type DiscoveredFile =
@@ -19,6 +19,7 @@ export interface Discovery {
 }
 
 const skippedDirectories = new Set(['.git', 'node_modules']);
+const agentPluginsSchema = 'https://agent-plugins.org/schemas/';
 const instructionNearMisses = new Set(['AGENT.md', 'AGENTS.local.md']);
 
 export function discover(target: string): Discovery {
@@ -87,7 +88,7 @@ function classify(path: string, plugins: Map<string, PluginKind>): DiscoveredFil
   }
 
   if (name.endsWith('.md')) {
-    const location = agentLocation(dirname(path), plugins);
+    const location = agentLocation(path, plugins);
     if (location) return { family: 'agent', path, location };
   }
 
@@ -106,14 +107,31 @@ function skillLocation(base: string, plugins: Map<string, PluginKind>): SkillLoc
   if (kind === 'dual') return 'dual-plugin';
 }
 
-function agentLocation(dir: string, plugins: Map<string, PluginKind>): AgentLocation | undefined {
-  for (let current = dir; current !== dirname(current); current = dirname(current)) {
+function agentLocation(path: string, plugins: Map<string, PluginKind>): AgentLocation | undefined {
+  for (let current = dirname(path); current !== dirname(current); current = dirname(current)) {
     if (basename(current) !== 'agents') continue;
     const parent = dirname(current);
     if (basename(parent) === '.claude') return '.claude';
+    if (basename(parent) === '.github') return '.github';
+    if (basename(parent) === 'com.github.copilot' && path.endsWith('.agent.md') && isAgentPlugin(dirname(parent), plugins)) {
+      return 'copilot-plugin';
+    }
     const kind = plugins.get(parent);
     if (kind === 'claude' || kind === 'dual') return 'plugin';
   }
+}
+
+// Copilot reads com.github.copilot/ only in plugins whose root plugin.json declares an Agent Plugins $schema.
+function isAgentPlugin(root: string, plugins: Map<string, PluginKind>): boolean {
+  const kind = plugins.get(root);
+  if (kind !== 'portable' && kind !== 'dual') return false;
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8').replace(/^﻿/, ''));
+  } catch {
+    return false;
+  }
+  return typeof manifest === 'object' && manifest !== null && '$schema' in manifest && typeof manifest.$schema === 'string' && manifest.$schema.startsWith(agentPluginsSchema);
 }
 
 function pluginKind(dir: string, entries: Dirent[]): PluginKind | undefined {

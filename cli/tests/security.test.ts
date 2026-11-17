@@ -13,9 +13,13 @@ const project = {
   '.git/': '',
   '.claude/skills/review/SKILL.md': '---\nname: Review\ndescription: Reviews code.\n---\nSee [the guide](guide.md).\n',
   '.claude/agents/helper.md': '---\nname: helper\ntool: Read\n---\nHelp.\n',
+  '.github/agents/helper.agent.md': '---\nname: helper\ndescription: Helps.\ntool: read\n---\nHelp.\n',
   'CLAUDE.md': '# Project\n@docs/missing.md\nSee [setup](docs/setup.md).\n',
   'AGENTS.md': '# Shared rules\n',
 };
+
+const yamlBomb = ['a: &a [x, x, x, x, x, x, x, x, x, x]'];
+for (let i = 1; i < 6; i++) yamlBomb.push(`l${i}: &l${i} [${Array(10).fill(i === 1 ? '*a' : `*l${i - 1}`).join(', ')}]`);
 
 function scan(cwd: string, ...args: string[]) {
   const env = { ...process.env, FORCE_COLOR: undefined, NO_COLOR: undefined };
@@ -109,11 +113,9 @@ test('control characters in file names are escaped', (t) => {
 });
 
 test('malformed and hostile content is reported or ignored without crashing', () => {
-  const levels = ['a: &a [x, x, x, x, x, x, x, x, x, x]'];
-  for (let i = 1; i < 6; i++) levels.push(`l${i}: &l${i} [${Array(10).fill(i === 1 ? '*a' : `*l${i - 1}`).join(', ')}]`);
   const root = tree({
     '.claude/skills/deep/SKILL.md': `---\nname: deep\ndescription: ${'['.repeat(20000)}${']'.repeat(20000)}\n---\n`,
-    '.claude/agents/bomb.md': `---\nname: bomb\n${levels.join('\n')}\n---\n`,
+    '.claude/agents/bomb.md': `---\nname: bomb\n${yamlBomb.join('\n')}\n---\n`,
     '.claude/agents/alias.md': `---\nname: alias\ndescription: *${'x'.repeat(5000)}\n---\n`,
   });
   writeFileSync(join(root, 'CLAUDE.md'), Buffer.from([0x00, 0xff, 0xfe, 0x1b, 0x5b, 0x32, 0x4a, 0x0a, 0x40, 0x61, 0x2e, 0x6d, 0x64]));
@@ -126,6 +128,42 @@ test('malformed and hostile content is reported or ignored without crashing', ()
   }
   assert.ok(result.stdout.split('\n').every((line) => line.length < 300));
   assert.doesNotMatch(result.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});
+
+test('hostile Copilot agent frontmatter is reported as warnings, without crashing or failing the scan', () => {
+  const root = tree({
+    '.github/agents/bomb.agent.md': `---\nname: bomb\n${yamlBomb.join('\n')}\n---\n`,
+    '.github/agents/alias.agent.md': `---\nname: alias\ndescription: *${'x'.repeat(5000)}\n---\n`,
+    '.github/agents/deep.agent.md': `---\nname: deep\ndescription: ${'['.repeat(20000)}${']'.repeat(20000)}\n---\n`,
+  });
+  const result = scan(root);
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+  for (const name of ['bomb', 'alias', 'deep']) {
+    assert.match(result.stdout, new RegExp(`${name}\\.agent\\.md:\\d+ +warning +agent/frontmatter`));
+  }
+  assert.ok(result.stdout.split('\n').every((line) => line.length < 300));
+  assert.doesNotMatch(result.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});
+
+test('control characters in Copilot agent fields never reach the terminal raw', () => {
+  const result = scan(tree({ '.github/agents/x.agent.md': '---\nname: x\ndescription: Does x.\n"too\\u001bls": a\n---\n' }));
+  assert.match(result.stdout, /Unknown field "too\\u001bls"; GitHub Copilot does not document it/);
+  assert.doesNotMatch(result.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+});
+
+test('control characters in Copilot agent file names are escaped', (t) => {
+  const root = tree({});
+  try {
+    mkdirSync(join(root, '.github', 'agents'), { recursive: true });
+    writeFileSync(join(root, '.github', 'agents', 'bad\u001b[31m.agent.md'), '---\nname: bad\ndescription: Bad.\n---\n');
+  } catch {
+    t.skip('this file system does not allow control characters in file names');
+    return;
+  }
+  const result = scan(root);
+  assert.match(result.stdout, /\.github\/agents\/bad\\u001b\[31m\.agent\.md {2}warning {2}agent\/file-name/);
+  assert.doesNotMatch(result.stdout, /\u001b/);
 });
 
 test('targets outside the scan, behind symlinks, or relative to an unscanned project root are never reported', () => {

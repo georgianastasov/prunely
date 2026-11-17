@@ -6,6 +6,7 @@ import type { Finding } from './finding.js';
 const locations = `Prunely looks for:
   SKILL.md in .claude/skills/<name>/, .agents/skills/<name>/, .github/skills/<name>/, or a plugin's skills/<name>/
   Markdown files in .claude/agents/ or a Claude Code plugin's agents/
+  Markdown files in .github/agents/, and *.agent.md in a plugin's com.github.copilot/agents/
   CLAUDE.md, .claude/CLAUDE.md, and AGENTS.md in any directory`;
 
 const unsafeCharacters = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;

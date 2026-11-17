@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
 import type { DiscoveredFile, Discovery } from '../discover.js';
 import { closest, quote, type Finding, type Label } from '../finding.js';
-import { parseFrontmatter, splitLines, type Field } from '../parse.js';
+import { parseFrontmatter, splitLines, type Field, type Frontmatter } from '../parse.js';
 
 type Agent = Extract<DiscoveredFile, { family: 'agent' }>;
 type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
@@ -35,6 +35,36 @@ const documentedFields = new Set([
   'experimental',
 ]);
 const pluginIgnoredFields = new Set(['permissionMode', 'hooks', 'mcpServers', 'initialPrompt']);
+const copilotFields = new Set([
+  'name',
+  'description',
+  'target',
+  'tools',
+  'model',
+  'model-policy',
+  'reasoning-effort',
+  'skills',
+  'deferred-tool-loading',
+  'strict-tools-list',
+  'include-custom-instructions',
+  'github',
+  'user-invocable',
+  'disable-model-invocation',
+  'infer',
+  'mcp-servers',
+  'metadata',
+  'argument-hint',
+  'handoffs',
+  'agents',
+  'hooks',
+  'advancedOptions',
+]);
+const copilotValues: [string, string[]][] = [
+  ['target', ['vscode', 'github-copilot']],
+  ['model-policy', ['preferred', 'required']],
+];
+const copilotPromptLimit = 30000;
+const copilotFileName = /^[A-Za-z0-9._-]+$/;
 const allowedValues: [string, string[]][] = [
   ['permissionMode', ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions', 'plan', 'manual']],
   ['memory', ['user', 'project', 'local']],
@@ -57,11 +87,15 @@ export function checkAgents(discovery: Discovery): Finding[] {
 }
 
 function checkAgent(agent: Agent, report: Report): { name: string; line: number } | undefined {
+  if (agent.location === '.github' || agent.location === 'copilot-plugin') {
+    checkCopilotAgent(agent, report);
+    return undefined;
+  }
   const plugin = agent.location === 'plugin';
   const text = readFileSync(agent.path, 'utf8');
   const frontmatter = parseFrontmatter(text);
   const broken = frontmatter.status === 'none' ? frontmatter.delimiterLine !== undefined : frontmatter.status !== 'ok';
-  if (broken && !plugin && !setsAgentField(text)) return undefined;
+  if (broken && !plugin && !setsAgentField(text, documentedFields)) return undefined;
 
   if (frontmatter.status === 'none') {
     const { delimiterLine } = frontmatter;
@@ -76,13 +110,7 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
   }
 
   if (frontmatter.status !== 'ok') {
-    const problem =
-      frontmatter.status === 'invalid'
-        ? `YAML does not parse (${frontmatter.message})`
-        : frontmatter.status === 'unclosed'
-          ? 'has no closing ---'
-          : 'is not a set of key: value fields';
-    const line = frontmatter.status === 'invalid' ? frontmatter.line : frontmatter.status === 'unclosed' ? 1 : 2;
+    const { problem, line } = frontmatterProblem(frontmatter);
     const consequence = plugin ? 'Claude Code loads this plugin agent with every field ignored, including tools' : 'Claude Code skips this agent';
     report('error', 'agent/frontmatter', `Frontmatter ${problem}; ${consequence}`, line);
     return undefined;
@@ -113,13 +141,99 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
   return name && !nameProblem && typeof name.value === 'string' ? { name: name.value, line: name.line } : undefined;
 }
 
-function setsAgentField(text: string): boolean {
+function frontmatterProblem(frontmatter: Exclude<Frontmatter, { status: 'none' | 'ok' }>): { problem: string; line: number } {
+  if (frontmatter.status === 'invalid') return { problem: `YAML does not parse (${frontmatter.message})`, line: frontmatter.line };
+  if (frontmatter.status === 'unclosed') return { problem: 'has no closing ---', line: 1 };
+  return { problem: 'is not a set of key: value fields', line: 2 };
+}
+
+function setsAgentField(text: string, fields: Set<string>): boolean {
   const lines = splitLines(text);
   const start = lines.findIndex((line) => line.trim() !== '');
   for (let i = start + 1; i < lines.length && !/^---[ \t]*$/.test(lines[i]); i++) {
-    if (documentedFields.has(/^([\w-]+)[ \t]*:/.exec(lines[i])?.[1] ?? '')) return true;
+    if (fields.has(/^([\w-]+)[ \t]*:/.exec(lines[i])?.[1] ?? '')) return true;
   }
   return false;
+}
+
+function checkCopilotAgent(agent: Agent, report: Report): void {
+  const file = basename(agent.path);
+  const text = readFileSync(agent.path, 'utf8');
+  const frontmatter = parseFrontmatter(text);
+  if (!file.endsWith('.agent.md') && !declaresCopilotAgent(text, frontmatter)) return;
+
+  // Both limits are documented for the Copilot cloud agent, which reads repository agents but not plugin agents.
+  const cloudAgent = agent.location === '.github';
+  if (cloudAgent && !copilotFileName.test(file)) {
+    report('warning', 'agent/file-name', `File name ${quote(file)} uses characters other than . - _ a-z A-Z 0-9; Copilot cloud agent allows only those in agent file names`);
+  }
+
+  if (frontmatter.status === 'none') {
+    const { delimiterLine } = frontmatter;
+    const message = delimiterLine ? 'Frontmatter must start on line 1' : 'No frontmatter; a Copilot custom agent needs YAML frontmatter with a description';
+    report('warning', 'agent/frontmatter', message, delimiterLine ?? 1);
+    return;
+  }
+  if (frontmatter.status !== 'ok') {
+    const { problem, line } = frontmatterProblem(frontmatter);
+    report('warning', 'agent/frontmatter', `Frontmatter ${problem}`, line);
+    return;
+  }
+
+  const { fields } = frontmatter;
+  const description = fields.get('description');
+  if (typeof description?.value !== 'string' || description.value.trim() === '') {
+    report('warning', 'agent/description', 'No description; GitHub Copilot requires one', description?.line ?? 1);
+  }
+  checkCopilotFields(fields, report);
+
+  if (cloudAgent) {
+    const length = [...splitLines(text).slice(frontmatter.bodyLine - 1).join('\n').trim()].length;
+    if (length > copilotPromptLimit) {
+      report('warning', 'agent/prompt-length', `The prompt is ${length} characters; Copilot cloud agent allows at most ${copilotPromptLimit}`);
+    }
+  }
+}
+
+function declaresCopilotAgent(text: string, frontmatter: Frontmatter): boolean {
+  if (frontmatter.status === 'ok') return [...frontmatter.fields.keys()].some((key) => copilotFields.has(key));
+  if (frontmatter.status === 'none' && frontmatter.delimiterLine === undefined) return false;
+  return setsAgentField(text, copilotFields);
+}
+
+// Copilot's schema changes often and its documentation does not say how unknown keys are handled, so only likely typos are reported.
+function checkCopilotFields(fields: Map<string, Field>, report: Report): void {
+  for (const [key, field] of fields) {
+    const suggestion = copilotFields.has(key) ? undefined : closest(key, copilotFields);
+    if (!suggestion) continue;
+    const allTools = suggestion === 'tools' && !fields.has('tools');
+    report(
+      'warning',
+      'agent/unknown-field',
+      `Unknown field ${quote(key)}; GitHub Copilot does not document it${allTools ? ', so the agent can use every tool' : ''}`,
+      field.line,
+      `did you mean ${quote(suggestion)}?`,
+    );
+  }
+
+  const tools = fields.get('tools');
+  const list = tools?.value;
+  if (tools && !(typeof list === 'string' || (Array.isArray(list) && list.every((item) => typeof item === 'string')))) {
+    report('warning', 'agent/field-value', `tools${shown(list)} is not a comma-separated string or a list of tool names`, tools.line);
+  }
+
+  for (const [key, allowed] of copilotValues) {
+    const field = fields.get(key);
+    if (!field || (typeof field.value === 'string' && allowed.includes(field.value))) continue;
+    const suggestion = typeof field.value === 'string' ? closest(field.value, allowed) : undefined;
+    report(
+      'warning',
+      'agent/field-value',
+      `${key}${shown(field.value)} is not a documented value`,
+      field.line,
+      suggestion ? `did you mean ${quote(suggestion)}?` : `use one of ${allowed.join(', ')}`,
+    );
+  }
 }
 
 function invalidName(value: unknown): string | undefined {

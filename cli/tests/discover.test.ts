@@ -78,6 +78,59 @@ test('recognizes GitHub Copilot skills under .github at any depth, and nothing e
   ]);
 });
 
+test('recognizes GitHub Copilot agents under .github/agents, and plugin agents only in Agent Plugins roots', () => {
+  const schema = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
+  const root = tree({
+    '.github/agents/reviewer.agent.md': '',
+    '.github/agents/plain.md': '',
+    '.github/agents/team/tester.agent.md': '',
+    '.github/agents/notes.txt': '',
+    '.github/prompts/review.prompt.md': '',
+    '.github/workflows/ci.md': '',
+    'packages/app/.github/agents/app.agent.md': '',
+    'ap/plugin.json': `{"$schema": "${schema}", "name": "ap"}`,
+    'ap/agents/ignored.agent.md': '',
+    'ap/com.github.copilot/agents/a.agent.md': '',
+    'ap/com.github.copilot/agents/sub/b.agent.md': '',
+    'ap/com.github.copilot/agents/plain.md': '',
+    'dual/.claude-plugin/plugin.json': '{"name": "dual"}',
+    'dual/plugin.json': `{"$schema": "${schema}", "name": "dual"}`,
+    'dual/agents/claude.md': '',
+    'dual/com.github.copilot/agents/c.agent.md': '',
+    'legacy/plugin.json': '{"name": "legacy"}',
+    'legacy/com.github.copilot/agents/d.agent.md': '',
+    'foreign/plugin.json': '{"$schema": "https://example.com/plugin.schema.json", "name": "foreign"}',
+    'foreign/com.github.copilot/agents/e.agent.md': '',
+    'claude/.claude-plugin/plugin.json': '{"name": "claude"}',
+    'claude/com.github.copilot/agents/f.agent.md': '',
+    'docs/com.github.copilot/agents/g.agent.md': '',
+  });
+  assert.deepEqual(list(root, discover(root)), [
+    'agent .github  .github/agents/plain.md',
+    'agent .github  .github/agents/reviewer.agent.md',
+    'agent .github  .github/agents/team/tester.agent.md',
+    'agent copilot-plugin  ap/com.github.copilot/agents/a.agent.md',
+    'agent copilot-plugin  ap/com.github.copilot/agents/sub/b.agent.md',
+    'agent plugin  dual/agents/claude.md',
+    'agent copilot-plugin  dual/com.github.copilot/agents/c.agent.md',
+    'agent .github  packages/app/.github/agents/app.agent.md',
+  ]);
+});
+
+test('a symlinked .github/agents or com.github.copilot folder is reported and never followed', () => {
+  const root = tree({
+    'elsewhere/x.agent.md': '',
+    '.github/': '',
+    'ap/plugin.json': '{"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": "ap"}',
+    'target/agents/y.agent.md': '',
+  });
+  symlinkSync(join(root, 'elsewhere'), join(root, '.github', 'agents'), 'junction');
+  symlinkSync(join(root, 'target'), join(root, 'ap', 'com.github.copilot'), 'junction');
+  const discovery = discover(root);
+  assert.deepEqual(list(root, discovery), []);
+  assert.deepEqual(discovery.symlinks.map((path) => rel(root, path)).sort(), ['.github/agents', 'ap/com.github.copilot']);
+});
+
 test('recognizes Claude Code, portable, and dual plugin roots; only Claude Code manifests carry agents', () => {
   const root = tree({
     'claude/.claude-plugin/plugin.json': '{"name": "claude"}',

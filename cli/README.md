@@ -1,6 +1,6 @@
 # Prunely 
 
-Deterministic, read-only checks for AI skills, agent configurations, and instruction files. It currently supports Agent Skills, Claude Code subagent definitions, and `CLAUDE.md` and `AGENTS.md` instruction files.
+Deterministic, read-only checks for AI skills, agent configurations, and instruction files. It currently supports Agent Skills (including GitHub Copilot's `.github/skills/`), Claude Code subagent definitions, GitHub Copilot custom agents, and `CLAUDE.md` and `AGENTS.md` instruction files.
 
 The CLI reports only facts it can verify from the files. It needs no AI model, API key, network access, or configuration, it never changes a file, and it behaves the same in a terminal and in CI.
 
@@ -77,16 +77,18 @@ Each finding starts with the file and line, a label, and a check ID, followed by
 |---|---|
 | Skills | `skills/<name>/SKILL.md` under `.claude/`, `.agents/`, `.github/` (GitHub Copilot), or a plugin root |
 | Agents (Claude Code subagents) | `.claude/agents/**/*.md`, and `agents/**/*.md` under a Claude Code plugin root |
+| Agents (GitHub Copilot custom agents) | `.github/agents/**/*.agent.md`, and `.md` files there that set a Copilot agent field; `com.github.copilot/agents/**/*.agent.md` under an Agent Plugins plugin root |
 | Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md` in any folder |
 
 - A plugin root is a folder with a Claude Code manifest (`.claude-plugin/plugin.json`), a portable manifest (`plugin.json`), or both. A manifest counts only if it is a JSON object with a non-empty `name`.
+- An Agent Plugins plugin root is a plugin root whose `plugin.json` has a `$schema` starting with `https://agent-plugins.org/schemas/`. Copilot reads `com.github.copilot/` only there, so that is the only place Prunely looks. The plugin root must be inside the scanned path, so scanning `com.github.copilot/agents/` on its own finds nothing.
 - Near-miss names such as `skill.md`, `claude.md`, `AGENT.md`, and `AGENTS.local.md` are picked up so they can be reported.
 - The scan never leaves the given path and never follows symlinks. It skips `.git` and `node_modules`, and lists skipped folders and symlinks in the output. A skipped folder name that occurs once is shown by its path; a name that repeats is counted, as in `Skipped: .git/ and 12 node_modules/ folders`. A path you give on the command line is always scanned.
 - Other Markdown files are not scanned.
 
 ## Checks
 
-27 checks: 11 for skills, 8 for agents, and 8 for instruction files.
+29 checks: 11 for skills, 10 for agents, and 8 for instruction files.
 
 ### Skills
 
@@ -136,6 +138,23 @@ These check Claude Code subagent definitions. Plugin agents are agents under a C
 
 A project file with no frontmatter, or whose frontmatter sets no documented agent field, is documentation and is not checked, even when that frontmatter is broken or starts after line 1. `model` and `color` are not validated.
 
+#### GitHub Copilot agents
+
+These check agents in `.github/agents/` and in an Agent Plugins plugin's `com.github.copilot/agents/`. Copilot's rules differ from Claude Code's, so the Claude Code checks above do not apply to them: a Copilot `name` is a free display name with no documented limits, agents are identified by file name so the same `name` twice is valid, and `disallowedTools` and plugin-ignored fields are Claude Code concepts. Copilot problems are all warnings, because the documentation states no failure for them.
+
+| ID | Label | Reports |
+|---|---|---|
+| `agent/frontmatter` | warning | YAML that does not parse, no closing `---`, frontmatter that is not key–value fields, `---` not on line 1, or no frontmatter in a `*.agent.md` file |
+| `agent/description` | warning | `description` missing, empty, or not a string. The Copilot custom agent reference requires it |
+| `agent/field-value` | warning | `tools` not a comma-separated string or list of strings; `target` not `vscode` or `github-copilot`; `model-policy` not `preferred` or `required` |
+| `agent/unknown-field` | warning | A key one edit away from a documented Copilot field, such as `tool`, `user-invokable`, or `mcpServers`. Other unknown keys are not reported. A misspelled `tools` leaves every tool available |
+| `agent/file-name` | warning | A `.github/agents/` file name with a character other than `.`, `-`, `_`, `a-z`, `A-Z`, or `0-9`, which the Copilot cloud agent documentation allows |
+| `agent/prompt-length` | warning | A `.github/agents/` prompt over 30,000 characters, the cloud agent maximum |
+
+- A `*.agent.md` file is always checked. A plain `.md` file in `.github/agents/` is checked only when its frontmatter sets a Copilot agent field, so a `README.md` is documentation. Plugin agents are `*.agent.md` files only.
+- `agent/file-name` and `agent/prompt-length` are documented for the Copilot cloud agent, which reads repository agents. They are not applied to plugin agents, where the documentation does not say they hold.
+- The prompt is the text below the frontmatter, counted in Unicode characters, with a line break counted as one and surrounding blank lines left out.
+
 ### Instruction files
 
 | ID | Label | Reports |
@@ -162,6 +181,7 @@ Judgment belongs to Prunely's AI auditors, which change files only after you app
 - **Unverifiable targets are skipped.** Links and imports that point outside the scan, into `.git` or `node_modules`, through a symlink, or to files that are usually absent from a checkout (`.env`, `dist/`, `build/`, `out/`, `coverage/`) are never reported. Scanning a single file checks only that file.
 - **Codex size is a lower bound.** `AGENTS.override.md`, fallback file names, and your global `AGENTS.md` are not counted.
 - **Platform facts change.** Field lists, values, and limits follow the Claude Code, Codex, and GitHub Copilot documentation as of November 2026.
+- **Copilot agents are partly undocumented.** The documentation does not say how Copilot treats unknown keys or which `.md` files in `.github/agents/` it loads, and Copilot's schema changes often. Unknown keys are therefore reported only as likely typos, and boolean fields are not validated, because YAML parsers disagree about forms such as `yes`. A value with an unquoted `: ` in a Copilot agent is not reported.
 - **Copilot skills are partly undocumented.** GitHub's and VS Code's pages do not say how Copilot treats unknown skill fields or the format of `allowed-tools`. `.github/skills/` therefore reports them only as fields Copilot does not document, and applies the Agent Skills specification's `allowed-tools` format.
 
 ## Safety

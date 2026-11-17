@@ -184,3 +184,168 @@ test('duplicate names collide only within one agents tree, or one plugin agents 
   );
   assert.equal(findings[0].message, 'name "reviewer" is also declared in "a.md"; Claude Code loads only one of them');
 });
+
+const copilot = (name = 'Reviewer', extra = '', body = 'You review code.\n') =>
+  `---\nname: ${name}\ndescription: Reviews code. Use after edits.\n${extra}---\n${body}`;
+const agentPlugin = { 'ap/plugin.json': '{"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": "ap"}' };
+const exactPrompt = [...Array(299).fill('x'.repeat(99)), 'x'.repeat(100)].join('\n');
+
+test('valid Copilot agents, with every documented field and names Claude Code would reject, produce no findings', () => {
+  const everything = [
+    'tools: ["read", "search", "github/*"]',
+    'target: github-copilot',
+    'model: gpt-5',
+    'model-policy: preferred',
+    'reasoning-effort: high',
+    'skills: [review]',
+    'deferred-tool-loading: true',
+    'strict-tools-list: true',
+    'include-custom-instructions: false',
+    'user-invocable: true',
+    'disable-model-invocation: false',
+    'mcp-servers:\n  docs:\n    type: local\n    command: docs-server',
+    'metadata:\n  team: platform',
+    'argument-hint: a file',
+    'agents: ["*"]',
+    'handoffs: []',
+    'hooks: {}',
+    'github:\n  toolsets: [issues]',
+    'advancedOptions: {}',
+    'future-field: 1',
+  ].join('\n');
+  assert.deepEqual(
+    check({
+      '.github/agents/reviewer.agent.md': copilot('Reviewer', `${everything}\n`),
+      '.github/agents/claude-tools.agent.md': copilot('Tools', 'tools: Read, Grep, Bash\n'),
+      '.github/agents/colon.agent.md': copilot('team:reviewer'),
+      '.github/agents/dash.agent.md': copilot('-reviewer'),
+      '.github/agents/long.agent.md': copilot('a'.repeat(300)),
+      '.github/agents/same-1.agent.md': copilot('Same'),
+      '.github/agents/same-2.agent.md': copilot('Same'),
+      '.github/agents/no-name.agent.md': '---\ndescription: Helps.\n---\n',
+      '.github/agents/plain.md': copilot('Plain'),
+      '.github/agents/team/nested.agent.md': copilot('Nested', 'tools: []\n'),
+      '.github/agents/README.md': '# Notes about our agents\n',
+      '.github/agents/notes.md': '---\ntitle: Notes\n---\n',
+      '.github/agents/divider.md': '---\n# Agent notes\nThese agents review code.\n---\nMore notes.\n',
+      '.github/agents/late-divider.md': '\n---\nNotes below a divider.\n',
+      '.github/agents/prose.md': '---\nSee: the guide: here\n\tindented\n---\n',
+      ...agentPlugin,
+      'ap/com.github.copilot/agents/auditor.agent.md': copilot('auditor', 'tools: ["read", "search"]\nstrict-tools-list: true\ninclude-custom-instructions: false\n'),
+      'ap/com.github.copilot/agents/notes.md': '# Not an agent file\n',
+    }),
+    [],
+  );
+});
+
+test('Claude Code name, duplicate-name, tool, and plugin rules do not apply to Copilot agents, and still apply to Claude agents', () => {
+  assert.deepEqual(
+    check({
+      '.github/agents/a.agent.md': copilot('reviewer', 'disallowedTools: Read, Bash(git push *)\nmaxTurns: 5\nmemory: project\npermissionMode: plan\ninitialPrompt: Hi\n'),
+      '.github/agents/b.agent.md': copilot('reviewer'),
+      ...agentPlugin,
+      'ap/com.github.copilot/agents/c.agent.md': copilot('reviewer', 'permissionMode: plan\nhooks: {}\ninitialPrompt: Hi\n'),
+      'ap/com.github.copilot/agents/d.agent.md': copilot('reviewer'),
+      '.claude/agents/x.md': agent('reviewer'),
+      '.claude/agents/y.md': agent('reviewer'),
+    }),
+    ['.claude/agents/y.md:2 error agent/duplicate-name'],
+  );
+});
+
+test('broken Copilot frontmatter and missing descriptions are warnings; Markdown notes in the folder stay unchecked', () => {
+  assert.deepEqual(
+    check({
+      '.github/agents/late.agent.md': '\n---\nname: late\ndescription: Reviews code.\n---\n',
+      '.github/agents/quote.agent.md': '---\nname: quote\ndescription: "open\n---\n',
+      '.github/agents/open.agent.md': '---\nname: open\n',
+      '.github/agents/list.agent.md': '---\n- a\n---\n',
+      '.github/agents/none.agent.md': '# No frontmatter\n',
+      '.github/agents/no-description.agent.md': '---\nname: x\n---\nBody\n',
+      '.github/agents/empty-description.agent.md': '---\nname: y\ndescription: ""\n---\n',
+      '.github/agents/number-description.agent.md': '---\nname: z\ndescription: 5\n---\n',
+      '.github/agents/broken.md': '---\nname: broken\ndescription: "open\n---\n',
+      '.github/agents/late-notes.md': '\n---\nname: late\n---\n',
+      '.github/agents/prose.md': '---\nSee: the guide: here\n\tindented\n---\n',
+      ...agentPlugin,
+      'ap/com.github.copilot/agents/quote.agent.md': '---\nname: quote\ndescription: "open\n---\n',
+      'ap/com.github.copilot/agents/no-description.agent.md': '---\nname: x\n---\n',
+    }),
+    [
+      '.github/agents/broken.md:3 warning agent/frontmatter',
+      '.github/agents/empty-description.agent.md:3 warning agent/description',
+      '.github/agents/late-notes.md:2 warning agent/frontmatter',
+      '.github/agents/late.agent.md:2 warning agent/frontmatter',
+      '.github/agents/list.agent.md:2 warning agent/frontmatter',
+      '.github/agents/no-description.agent.md:1 warning agent/description',
+      '.github/agents/none.agent.md:1 warning agent/frontmatter',
+      '.github/agents/number-description.agent.md:3 warning agent/description',
+      '.github/agents/open.agent.md:1 warning agent/frontmatter',
+      '.github/agents/quote.agent.md:3 warning agent/frontmatter',
+      'ap/com.github.copilot/agents/no-description.agent.md:1 warning agent/description',
+      'ap/com.github.copilot/agents/quote.agent.md:3 warning agent/frontmatter',
+    ],
+  );
+});
+
+test('Copilot unknown fields are reported only when they look like typos; documented values are checked', () => {
+  const root = tree({
+    '.github/agents/typo.agent.md': copilot('Typo', 'tool: read\nuser-invokable: false\nfuture-field: 1\nversion: 2\nmcpServers: {}\n'),
+    '.github/agents/scoped.agent.md': copilot('Scoped', 'tools: read\ntool: x\n'),
+    '.github/agents/values.agent.md': copilot('Values', 'tools: 5\ntarget: github-copilots\nmodel-policy: demanded\n'),
+    '.github/agents/map.agent.md': copilot('Map', 'tools:\n  read: true\n'),
+  });
+  const lines = checkAgents(discover(root))
+    .map((f) => `${relative(root, f.path).split(sep).join('/')}:${f.line} ${f.message}${f.fix ? ` | fix: ${f.fix}` : ''}`)
+    .sort();
+  assert.deepEqual(lines, [
+    '.github/agents/map.agent.md:4 tools is not a comma-separated string or a list of tool names',
+    '.github/agents/scoped.agent.md:5 Unknown field "tool"; GitHub Copilot does not document it | fix: did you mean "tools"?',
+    '.github/agents/typo.agent.md:4 Unknown field "tool"; GitHub Copilot does not document it, so the agent can use every tool | fix: did you mean "tools"?',
+    '.github/agents/typo.agent.md:5 Unknown field "user-invokable"; GitHub Copilot does not document it | fix: did you mean "user-invocable"?',
+    '.github/agents/typo.agent.md:8 Unknown field "mcpServers"; GitHub Copilot does not document it | fix: did you mean "mcp-servers"?',
+    '.github/agents/values.agent.md:4 tools "5" is not a comma-separated string or a list of tool names',
+    '.github/agents/values.agent.md:5 target "github-copilots" is not a documented value | fix: did you mean "github-copilot"?',
+    '.github/agents/values.agent.md:6 model-policy "demanded" is not a documented value | fix: use one of preferred, required',
+  ]);
+});
+
+test('the cloud agent file-name and prompt limits apply to .github/agents only, and count characters, not UTF-16 units', () => {
+  assert.deepEqual(
+    check({
+      '.github/agents/big.agent.md': copilot('Big', '', `${exactPrompt}x`),
+      '.github/agents/exact.agent.md': copilot('Exact', '', exactPrompt),
+      '.github/agents/emoji.agent.md': copilot('Emoji', '', '😀'.repeat(30000)),
+      '.github/agents/my agent.agent.md': copilot('Spaced'),
+      '.github/agents/café.agent.md': copilot('Cafe'),
+      '.github/agents/plus+sign.md': copilot('Plus'),
+      '.github/agents/ok_Name-1.2.agent.md': copilot('Ok'),
+      '.github/agents/README notes.md': '# Notes\n',
+      ...agentPlugin,
+      'ap/com.github.copilot/agents/big agent.agent.md': copilot('Big', '', `${exactPrompt}x`),
+    }),
+    [
+      '.github/agents/big.agent.md warning agent/prompt-length',
+      '.github/agents/café.agent.md warning agent/file-name',
+      '.github/agents/my agent.agent.md warning agent/file-name',
+      '.github/agents/plus+sign.md warning agent/file-name',
+    ],
+  );
+});
+
+test('line endings and a byte-order mark change neither Copilot findings nor the prompt length', () => {
+  const files = {
+    '.github/agents/a.agent.md': copilot('A', 'tool: read\ntarget: nowhere\n', exactPrompt),
+    '.github/agents/b.agent.md': copilot('B', '', `${exactPrompt}x`),
+    '.github/agents/c.agent.md': '---\nname: c\n---\n',
+  };
+  const windows = Object.fromEntries(Object.entries(files).map(([path, text]) => [path, `﻿${text.replace(/\n/g, '\r\n')}`]));
+  const expected = [
+    '.github/agents/a.agent.md:4 warning agent/unknown-field',
+    '.github/agents/a.agent.md:5 warning agent/field-value',
+    '.github/agents/b.agent.md warning agent/prompt-length',
+    '.github/agents/c.agent.md:1 warning agent/description',
+  ];
+  assert.deepEqual(check(files), expected);
+  assert.deepEqual(check(windows), expected);
+});
