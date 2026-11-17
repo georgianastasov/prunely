@@ -4,5 +4,6 @@
   "description": "Audits AI agent skills, agent definitions, and instruction files (CLAUDE.md, AGENTS.md), and proposes minimal edits that are applied only after you approve them.",
   "author": {
     "name": "Georgi Anastasov"
-  }
+  },
+  "license": "MIT"
 }

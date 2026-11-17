@@ -56,6 +56,15 @@ Audit my skills, agents, CLAUDE.md, and AGENTS.md. Explain real issues and
 propose the smallest safe changes. Do not edit until I approve.
 ```
 
+To install it as a plugin instead, add your clone as a local marketplace and install from it. `claude plugin validate` accepts both manifests, but this install path has not been tested in a live session:
+
+```bash
+claude plugin marketplace add /path/to/prunely
+claude plugin install prunely@prunely
+```
+
+Once published, the marketplace will also be added from GitHub with `claude plugin marketplace add georgianastasov/prunely`.
+
 Each component is self-contained, so you can also copy a single skill folder from `plugin/skills/` into `.claude/skills/`, or a single agent file from `plugin/agents/` into `.claude/agents/`.
 
 ## Example output
@@ -63,20 +72,34 @@ Each component is self-contained, so you can also copy a single skill folder fro
 A scan of a small project with a few common mistakes:
 
 ```text
-Prunely — scanned 4 files: 1 skill, 1 agent, 2 instruction files
+Prunely — 4 files scanned
+1 skill · 1 agent · 2 instructions
 Skipped: .git/
 
-.claude/agents/reviewer.md:1   error    agent/description              No description; Claude Code skips this agent
-.claude/agents/reviewer.md:3   warning  agent/unknown-field            "tool" is not a documented subagent field, so Claude Code ignores it and the agent can use every tool
-  fix: did you mean "tools"?
-.claude/skills/pdf/SKILL.md:2  warning  skill/name                     name "PDF" may use only lowercase letters, digits, and hyphens
-  fix: use name: pdf
-.claude/skills/pdf/SKILL.md:5  warning  skill/missing-file             "forms.md" does not exist in the skill folder
-AGENTS.md                      warning  instructions/agents-md-unread  By default, Claude Code reads "CLAUDE.md" instead of this file
-  fix: add @AGENTS.md to "CLAUDE.md"
-CLAUDE.md:2                    warning  instructions/import            Import "docs/conventions.md" does not exist, so nothing is imported
+.claude/agents/reviewer.md:1  error  agent/description
+  No description; Claude Code skips this agent.
 
-1 error, 5 warnings in 4 files. No files changed.
+.claude/agents/reviewer.md:3  warning  agent/unknown-field
+  Unknown field "tool". Claude Code ignores it, so the agent can use every tool.
+  fix: did you mean "tools"?
+
+.claude/skills/pdf/SKILL.md:2  warning  skill/name
+  Invalid name "PDF". Use only lowercase letters, digits, and hyphens.
+  fix: use name: pdf
+
+.claude/skills/pdf/SKILL.md:5  warning  skill/missing-file
+  "forms.md" does not exist in the skill folder.
+
+AGENTS.md  warning  instructions/agents-md-unread
+  By default, Claude Code reads "CLAUDE.md" instead of this file.
+  fix: add @AGENTS.md to "CLAUDE.md"
+
+CLAUDE.md:2  warning  instructions/import
+  Import "docs/conventions.md" does not exist, so nothing is imported.
+
+─────────────────────────────────────────────
+1 error, 5 warnings in 4 files
+No files changed.
 ```
 
 Each finding has a location, a label, a stable check ID, and what is wrong and why. A `fix:` line appears only when one correction is certain. Errors come first.
@@ -112,4 +135,4 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 
 ## License
 
-The CLI is released under the [MIT License](cli/LICENSE).
+Prunely, including the CLI and the AI Toolkit, is released under the [MIT License](LICENSE). Copies ship with the CLI ([cli/LICENSE](cli/LICENSE)) and the plugin ([plugin/LICENSE](plugin/LICENSE)).
