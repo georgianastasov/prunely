@@ -138,7 +138,7 @@ function checkCopilotFrontmatter(path: string, text: string, frontmatter: Frontm
   report(path, 'warning', 'instructions/frontmatter', `Frontmatter ${problem}`, line);
 }
 
-// A missing applyTo is not reported: VS Code documents it as optional, and a file without it can be attached by hand.
+// A missing applyTo is not reported: VS Code documents it as optional, and GitHub's page never says it is required.
 function checkCopilotFields(path: string, fields: Map<string, Field>, report: Report): void {
   for (const [key, field] of fields) {
     const suggestion = copilotFields.has(key) ? undefined : closest(key, copilotFields);
