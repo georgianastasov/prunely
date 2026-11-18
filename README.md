@@ -14,7 +14,7 @@ These files are easy to write and easy to get subtly wrong. A misspelled frontma
 | Agents | Claude Code subagents in `.claude/agents/`, or a plugin's `agents/`; GitHub Copilot custom agents in `.github/agents/`, or a plugin's `com.github.copilot/agents/` |
 | Instruction files | `CLAUDE.md`, `.claude/CLAUDE.md`, and `AGENTS.md`, in any folder; GitHub Copilot's `.github/copilot-instructions.md` and `.github/instructions/**/*.instructions.md` |
 
-Other Markdown files are ignored. The GitHub Copilot locations are checked by the CLI; the AI auditors do not cover them yet.
+Other Markdown files are ignored. The AI auditors cover the same locations as the CLI, including GitHub Copilot's, and keep the Claude Code, Codex, and Copilot rules apart.
 
 ## Two ways to use it
 
@@ -134,7 +134,7 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 |---|---|
 | CLI | Test suite passes on Windows with Node.js 24. Node.js 22 and Linux are not yet tested |
 | AI Toolkit on Claude Code | The skills and agents are written for Claude Code. They have not yet been tested in live sessions |
-| AI Toolkit on GitHub Copilot CLI and VS Code | The skills use the portable Agent Skills format, and the agents are Copilot copies in `plugin/com.github.copilot/agents/`. Neither has been tested in a live session, including the read-only tool restriction |
+| AI Toolkit on GitHub Copilot CLI and VS Code | The skills use the portable Agent Skills format, and the agents are Copilot copies in `plugin/com.github.copilot/agents/`. All three auditors know the Copilot skill, agent, and instruction file locations and rules, which have been checked against the CLI and the plugin validator but not in a live session. Neither the skills nor the agents have been tested live, including the read-only tool restriction |
 | Skills on Codex and other Agent Skills clients | The skills use the portable Agent Skills format, but this is not verified end to end |
 | Agents on Codex | Deferred for v0.1.0, so Codex gets the skills only. Codex custom agents inherit the parent session's sandbox and cannot enforce read-only, and Codex plugins have no documented agent component |
 

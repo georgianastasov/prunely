@@ -194,7 +194,7 @@ These check `.github/copilot-instructions.md` and `.github/instructions/**/*.ins
 
 The CLI reports only what code can verify. A clean result means the files are structurally sound, not that they are effective or safe.
 
-Judgment belongs to Prunely's AI auditors, which change files only after you approve each edit. They review what the CLI cannot: whether a description says when to use a skill or agent, whether instructions are clear, current, and consistent, guidance repeated across files, tool access that does not fit the job, and text that tries to manipulate the agent. They also apply verified checks the CLI leaves out, such as credentials in files, `permissionMode: bypassPermissions`, imports nested more than four deep, and Claude Code-only features in portable skills.
+Judgment belongs to Prunely's AI auditors, which change files only after you approve each edit. They review what the CLI cannot: whether a description says when to use a skill or agent, whether instructions are clear, current, and consistent, guidance repeated across files, tool access that does not fit the job, and text that tries to manipulate the agent. They also apply verified checks the CLI leaves out, such as credentials in files, `permissionMode: bypassPermissions`, a retired `infer` field in a Copilot agent, imports nested more than four deep, and Claude Code-only features in portable skills.
 
 ## Limitations
 
