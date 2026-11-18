@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve, sep } from 'node:path';
 import { caseVariant, pathStatus, type DiscoveredFile, type Discovery } from '../discover.js';
 import { closest, quote, type Finding, type Label } from '../finding.js';
 import { parseFrontmatter, scanMarkdown, splitLines, type Field, type Frontmatter } from '../parse.js';
+import { readText } from '../read.js';
 
 type Skill = Extract<DiscoveredFile, { family: 'skill' }>;
 type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
@@ -54,7 +54,7 @@ function checkSkill(skill: Skill, discovery: Discovery): Finding[] {
     report('error', 'skill/file-name', `Named ${quote(basename(skill.path))}; tools look for exactly SKILL.md, so case-sensitive systems miss it`, undefined, 'rename it to SKILL.md');
   }
 
-  const text = readFileSync(skill.path, 'utf8');
+  const text = readText(skill.path);
   const lineCount = splitLines(text).length;
   if (lineCount >= 500) {
     report('warning', 'skill/length', `${lineCount} lines; the Agent Skills spec recommends keeping SKILL.md under 500`);

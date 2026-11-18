@@ -117,7 +117,7 @@ Each finding has a location, a label, a stable check ID, and what is wrong and w
 |---|---|
 | `0` | No errors (warnings alone do not fail) |
 | `1` | At least one error |
-| `2` | Prunely could not run: bad arguments, a missing path, or an unreadable file |
+| `2` | Prunely could not run: bad arguments, a missing path, an unreadable file, or a file over 4 MiB |
 
 On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs are plain text; `NO_COLOR` turns colors off.
 

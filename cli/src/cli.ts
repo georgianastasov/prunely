@@ -6,6 +6,7 @@ import { checkInstructions } from './checks/instructions.js';
 import { checkSkills } from './checks/skills.js';
 import { discover, type Discovery } from './discover.js';
 import { closest, type Finding } from './finding.js';
+import { FileTooLargeError, maxFileBytes } from './read.js';
 import { colorEnabled, display, exitCode, formatReport, sanitize } from './report.js';
 
 const help = `Usage: prunely scan [path]
@@ -27,7 +28,7 @@ Exit codes:
   0  No errors; warnings alone do not fail
   1  At least one error
   2  Prunely could not run: bad arguments, a missing path,
-     or an unreadable file or folder
+     an unreadable file or folder, or a file over 4 MiB
 `;
 
 function main(args: string[]): number {
@@ -87,6 +88,9 @@ function scan(target: string): number {
 }
 
 function scanError(error: unknown): string {
+  if (error instanceof FileTooLargeError) {
+    return `${display(error.path, process.cwd())} is larger than ${maxFileBytes / 1024 / 1024} MiB, the most Prunely reads from one file; the scan stopped without results`;
+  }
   if (error instanceof Error && 'path' in error && typeof error.path === 'string' && 'code' in error && typeof error.code === 'string') {
     return `cannot read ${display(error.path, process.cwd())} (${error.code}); the scan stopped without results`;
   }

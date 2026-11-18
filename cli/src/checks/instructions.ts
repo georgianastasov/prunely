@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { caseVariant, pathStatus, type Discovery } from '../discover.js';
 import { closest, quote, shown, type Finding, type Label } from '../finding.js';
@@ -13,6 +13,7 @@ import {
   type Import,
   type Link,
 } from '../parse.js';
+import { readText } from '../read.js';
 
 type Report = (path: string, label: Label, id: string, message: string, line?: number, fix?: string) => void;
 
@@ -55,13 +56,14 @@ export function checkInstructions(discovery: Discovery): { findings: Finding[]; 
 
     const claude = basename(path) === 'CLAUDE.md';
     const size = lstatSync(path).size;
+    // A finding, not a stop: Claude Code documents this limit, unlike the scanner's own limit in read.ts.
     if (size > claudeCodeSkipBytes) {
       report(path, 'error', 'instructions/file-size', 'Over 4 MiB; Claude Code skips the file and loads none of it');
       loaded.push({ path, claude, size });
       continue;
     }
 
-    const text = readFileSync(path, 'utf8');
+    const text = readText(path);
     const visible = claude ? text.replace(/<!--[\s\S]*?-->/g, '') : text;
     if (visible.trim() === '') {
       const message = visible === text ? 'Empty file; it gives no instructions' : 'Only HTML comments, which Claude Code strips; it gives no instructions';
@@ -93,7 +95,7 @@ function checkCopilot(
 ): void {
   if (nearMiss) return checkCopilotFileName(path, kind, discovery, report);
 
-  const text = readFileSync(path, 'utf8');
+  const text = readText(path);
   const frontmatter = kind === 'path' ? parseFrontmatter(text) : undefined;
   if (frontmatter) checkCopilotFrontmatter(path, text, frontmatter, report);
 
@@ -276,6 +278,7 @@ function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, report: Rep
   const claudeFiles = loaded.filter((file): file is Loaded & { text: string } => file.claude && file.text !== undefined);
   const symlinked = discovery.symlinks.filter((path) => basename(path) === 'CLAUDE.md');
   const reached = new Map<string, Set<string>>();
+  const oversized = new Set(loaded.filter((file) => file.size > claudeCodeSkipBytes).map((file) => file.path));
 
   for (const agents of loaded) {
     if (agents.claude || agents.text === undefined) continue;
@@ -291,7 +294,7 @@ function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, report: Rep
     const content = splitLines(agents.text).join('\n');
     const connected = suppressors.some((file) => {
       if (splitLines(file.text).join('\n') === content) return true;
-      if (!reached.has(file.path)) reached.set(file.path, importedFiles(file.path, discovery));
+      if (!reached.has(file.path)) reached.set(file.path, importedFiles(file.path, discovery, oversized));
       return reached.get(file.path)?.has(agents.path);
     });
     if (connected) continue;
@@ -316,13 +319,13 @@ function checkUnreadAgentsMd(loaded: Loaded[], discovery: Discovery, report: Rep
   }
 }
 
-function importedFiles(start: string, discovery: Discovery): Set<string> {
+function importedFiles(start: string, discovery: Discovery, oversized: Set<string>): Set<string> {
   const seen = new Set<string>();
   let frontier = [start];
   for (let hop = 0; hop < maxImportHops && frontier.length > 0; hop++) {
     const next: string[] = [];
     for (const file of frontier) {
-      for (const item of scanMarkdown(readSmallFile(file)).imports) {
+      for (const item of scanMarkdown(oversized.has(file) ? '' : readImport(file)).imports) {
         const target = item.quoted ? undefined : localPath(dirname(file), item.path);
         if (!target || seen.has(target) || pathStatus(discovery, target) !== 'found') continue;
         seen.add(target);
@@ -334,9 +337,8 @@ function importedFiles(start: string, discovery: Discovery): Set<string> {
   return seen;
 }
 
-function readSmallFile(path: string): string {
-  const stat = lstatSync(path);
-  return stat.isFile() && stat.size <= claudeCodeSkipBytes ? readFileSync(path, 'utf8') : '';
+function readImport(path: string): string {
+  return lstatSync(path).isFile() ? readText(path) : '';
 }
 
 function localPath(dir: string, target: string): string | undefined {

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { chmodSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { maxFileBytes } from '../src/read.js';
 import { tree } from './tree.js';
 
 const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
@@ -43,13 +44,14 @@ function snapshot(root: string): Record<string, string> {
 
 test('CLI source imports no process, network, or file-writing APIs', () => {
   const allowedModules = new Set(['node:fs', 'node:path', 'node:util', 'picocolors', 'yaml']);
-  const readOnlyFs = new Set(['lstatSync', 'readdirSync', 'readFileSync', 'type Dirent']);
+  const readOnlyFs = new Set(['closeSync', 'fstatSync', 'lstatSync', 'openSync', 'readdirSync', 'readFileSync', 'readSync', 'type Dirent']);
   const sources = readdirSync(sourceDir, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts'));
   assert.ok(sources.length >= 8);
 
   for (const name of sources) {
     const text = readFileSync(join(sourceDir, name), 'utf8');
     assert.doesNotMatch(text, /\b(require|fetch|eval)\s*\(|\bimport\s*\(|new Function|^import\s+['"]/m, name);
+    for (const [call] of text.matchAll(/\bopenSync\([^)]*\)/g)) assert.match(call, /, 'r'\)$/, `${name} opens a file for more than reading`);
     for (const [, names, module] of text.matchAll(/^import\s+([\s\S]+?)\s+from\s+'([^']+)';/gm)) {
       if (module.startsWith('.')) continue;
       assert.ok(allowedModules.has(module), `${name} imports ${module}`);
@@ -258,4 +260,68 @@ test('an unreadable file, folder, or manifest stops the scan with exit 2 and one
       chmodSync(target, mode);
     }
   }
+});
+
+let oversizedFile: string | undefined;
+
+// One file just over the limit, hard-linked wherever a test needs one, so it takes no extra disk space.
+function linkOversized(root: string, target: string): boolean {
+  if (!oversizedFile) {
+    oversizedFile = join(tree({}), 'big');
+    writeFileSync(oversizedFile, Buffer.alloc(maxFileBytes + 1, 'x'));
+  }
+  mkdirSync(dirname(join(root, target)), { recursive: true });
+  try {
+    linkSync(oversizedFile, join(root, target));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const tooLarge = (path: string) => `prunely: ${path} is larger than 4 MiB, the most Prunely reads from one file; the scan stopped without results\n`;
+
+test('a file over 4 MiB stops the scan with exit 2 and its path, before any finding is printed', (t) => {
+  const targets = [
+    '.claude/skills/big/SKILL.md',
+    '.claude/agents/big.md',
+    '.github/agents/big.agent.md',
+    '.github/copilot-instructions.md',
+    '.github/instructions/big.instructions.md',
+    '.github/instructions/notes.md',
+    'p/plugin.json',
+    'q/.claude-plugin/plugin.json',
+  ];
+  for (const target of targets) {
+    const root = tree({ '.claude/agents/bad.md': '---\nname: bad\n---\n' });
+    if (!linkOversized(root, target)) return t.skip('this file system does not allow hard links');
+    const result = scan(root);
+    assert.equal(result.status, 2, target);
+    assert.equal(result.stdout, '', target);
+    assert.equal(result.stderr, tooLarge(target), target);
+  }
+});
+
+test('an oversized file that CLAUDE.md imports stops the scan with exit 2 when the import chain is followed', (t) => {
+  const imports: Record<string, string>[] = [
+    { 'CLAUDE.md': '# Project\n@docs/big.md\n' },
+    { 'CLAUDE.md': '# Project\n@docs/one.md\n', 'docs/one.md': '@big.md\n' },
+  ];
+  for (const files of imports) {
+    const root = tree({ '.git/': '', 'AGENTS.md': '# Agents\n', ...files });
+    if (!linkOversized(root, 'docs/big.md')) return t.skip('this file system does not allow hard links');
+    const result = scan(root);
+    assert.equal(result.status, 2, JSON.stringify(files));
+    assert.equal(result.stdout, '', JSON.stringify(files));
+    assert.equal(result.stderr, tooLarge('docs/big.md'), JSON.stringify(files));
+  }
+});
+
+test('an oversized AGENTS.md reached through an import stays an instructions/file-size finding', (t) => {
+  const root = tree({ '.git/': '', 'CLAUDE.md': '@AGENTS.md\n', 'pkg/AGENTS.md': '# Pkg\n' });
+  if (!linkOversized(root, 'AGENTS.md')) return t.skip('this file system does not allow hard links');
+  const result = scan(root);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr, '');
+  assert.match(result.stdout, /\nAGENTS\.md {2}error {2}instructions\/file-size\n/);
 });

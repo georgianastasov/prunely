@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { basename, dirname, relative, sep } from 'node:path';
 import type { DiscoveredFile, Discovery } from '../discover.js';
 import { closest, quote, shown, type Finding, type Label } from '../finding.js';
 import { frontmatterProblem, parseFrontmatter, setsFrontmatterField, splitLines, type Field, type Frontmatter } from '../parse.js';
+import { readText } from '../read.js';
 
 type Agent = Extract<DiscoveredFile, { family: 'agent' }>;
 type Report = (label: Label, id: string, message: string, line?: number, fix?: string) => void;
@@ -92,7 +92,7 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
     return undefined;
   }
   const plugin = agent.location === 'plugin';
-  const text = readFileSync(agent.path, 'utf8');
+  const text = readText(agent.path);
   const frontmatter = parseFrontmatter(text);
   const broken = frontmatter.status === 'none' ? frontmatter.delimiterLine !== undefined : frontmatter.status !== 'ok';
   if (broken && !plugin && !setsFrontmatterField(text, documentedFields)) return undefined;
@@ -143,7 +143,7 @@ function checkAgent(agent: Agent, report: Report): { name: string; line: number 
 
 function checkCopilotAgent(agent: Agent, report: Report): void {
   const file = basename(agent.path);
-  const text = readFileSync(agent.path, 'utf8');
+  const text = readText(agent.path);
   const frontmatter = parseFrontmatter(text);
   if (!file.endsWith('.agent.md') && !declaresCopilotAgent(text, frontmatter)) return;
 

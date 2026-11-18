@@ -1,6 +1,7 @@
-import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
+import { lstatSync, readdirSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseFrontmatter } from './parse.js';
+import { readText } from './read.js';
 
 type SkillLocation = '.claude' | '.agents' | '.github' | 'plugin' | 'portable-plugin' | 'dual-plugin';
 type AgentLocation = '.claude' | 'plugin' | '.github' | 'copilot-plugin';
@@ -109,7 +110,7 @@ function copilotInstructions(path: string, name: string): DiscoveredFile | undef
   if (!name.endsWith('.md') || !inInstructionsFolder(path)) return undefined;
   if (name.endsWith('.instructions.md')) return { family: 'instructions', path, nearMiss: false, copilot: 'path' };
   // Copilot ignores other names there; a file that sets applyTo is clearly meant as an instruction file, and README.md is not.
-  const frontmatter = parseFrontmatter(readFileSync(path, 'utf8'));
+  const frontmatter = parseFrontmatter(readText(path));
   return frontmatter.status === 'ok' && frontmatter.fields.has('applyTo')
     ? { family: 'instructions', path, nearMiss: true, copilot: 'path' }
     : undefined;
@@ -149,9 +150,10 @@ function agentLocation(path: string, plugins: Map<string, PluginKind>): AgentLoc
 function isAgentPlugin(root: string, plugins: Map<string, PluginKind>): boolean {
   const kind = plugins.get(root);
   if (kind !== 'portable' && kind !== 'dual') return false;
+  const text = readText(join(root, 'plugin.json')).replace(/^﻿/, '');
   let manifest: unknown;
   try {
-    manifest = JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8').replace(/^﻿/, ''));
+    manifest = JSON.parse(text);
   } catch {
     return false;
   }
@@ -170,7 +172,7 @@ function pluginKind(dir: string, entries: Dirent[]): PluginKind | undefined {
 
 function isManifest(path: string): boolean {
   if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return false;
-  const text = readFileSync(path, 'utf8').replace(/^﻿/, '');
+  const text = readText(path).replace(/^﻿/, '');
   let manifest: unknown;
   try {
     manifest = JSON.parse(text);
