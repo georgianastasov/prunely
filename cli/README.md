@@ -96,7 +96,7 @@ Each finding starts with the file and line, a label, and a check ID, followed by
 The label depends on which clients read the skill:
 
 - **Claude Code:** `.claude/skills/`, and plugins with only a Claude Code manifest.
-- **Portable** (the Agent Skills specification and Codex): `.agents/skills/`, and plugins with only a portable manifest.
+- **Portable** (the Agent Skills specification and Codex): `.agents/skills/`, and plugins with only a portable manifest. Messages describe the specification and do not describe Claude Code's behavior, except to say that a field belongs to it.
 - **GitHub Copilot:** `.github/skills/`. Checked against the Portable column, except that the four fields Copilot documents beyond the specification (`argument-hint`, `user-invocable`, `disable-model-invocation`, `context`) are accepted, and messages name GitHub Copilot instead of Claude Code.
 - Plugins with both manifests are checked against both columns, and the stricter label applies.
 

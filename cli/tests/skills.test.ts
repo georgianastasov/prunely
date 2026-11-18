@@ -150,14 +150,14 @@ test('name, frontmatter, and field findings suggest a fix only when one correcti
     .sort();
   assert.deepEqual(lines, [
     '.agents/skills/Bad Folder/SKILL.md:1 No name; the Agent Skills spec and Codex require one',
-    '.agents/skills/colon/SKILL.md:3 The "description" value has an unquoted ": "; Claude Code and lenient tools accept it, strict YAML parsers reject it | fix: put the value in quotes',
+    '.agents/skills/colon/SKILL.md:3 The "description" value has an unquoted ": "; lenient tools accept it, strict YAML parsers reject it | fix: put the value in quotes',
     '.agents/skills/hyphen/SKILL.md:2 name "-hyphen" must not start or end with a hyphen or contain two in a row | fix: use name: hyphen',
-    '.agents/skills/late/SKILL.md:3 Frontmatter must start on line 1; Claude Code reads the whole file as skill content | fix: remove the blank lines above the opening ---',
+    '.agents/skills/late/SKILL.md:3 Frontmatter must start on line 1 | fix: remove the blank lines above the opening ---',
     '.agents/skills/missing/SKILL.md:1 No name; the Agent Skills spec and Codex require one | fix: add name: missing',
     '.agents/skills/other/SKILL.md:2 Invalid name "Different". Use only lowercase letters, digits, and hyphens',
     '.agents/skills/spaced-out/SKILL.md:2 Invalid name "Spaced_Out ". Use only lowercase letters, digits, and hyphens | fix: use name: spaced-out',
-    '.agents/skills/typo/SKILL.md:4 Unknown field "dissable-model-invocation". Claude Code ignores it and stricter tools reject it | fix: did you mean "disable-model-invocation"?',
-    '.agents/skills/typo/SKILL.md:5 Unknown field "version". Claude Code ignores it and stricter tools reject it',
+    '.agents/skills/typo/SKILL.md:4 Unknown field "dissable-model-invocation"; the Agent Skills spec does not define it, and stricter tools reject it | fix: did you mean "disable-model-invocation"?',
+    '.agents/skills/typo/SKILL.md:5 Unknown field "version"; the Agent Skills spec does not define it, and stricter tools reject it',
     '.agents/skills/upper/SKILL.md:2 Invalid name "Upper". Use only lowercase letters, digits, and hyphens | fix: use name: upper',
   ]);
 });
@@ -241,7 +241,7 @@ test('Copilot documents four extension fields; each location reports the others 
   assert.deepEqual(lines, [
     '.agents/skills/a/SKILL.md:4 skill/non-portable-field "user-invocable" is a Claude Code and GitHub Copilot field; other tools that load this skill ignore or reject it',
     '.agents/skills/a/SKILL.md:5 skill/non-portable-field "hooks" is a Claude Code field; other tools that load this skill ignore or reject it',
-    '.agents/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version". Claude Code ignores it and stricter tools reject it',
+    '.agents/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version"; the Agent Skills spec does not define it, and stricter tools reject it',
     '.claude/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version". Claude Code ignores it and stricter tools reject it',
     '.github/skills/a/SKILL.md:5 skill/non-portable-field "hooks" is a Claude Code field; GitHub Copilot does not document it',
     '.github/skills/a/SKILL.md:6 skill/unknown-field Unknown field "version"; GitHub Copilot does not document it',
@@ -303,6 +303,39 @@ test('Copilot skills get the portable checks, and their messages do not describe
   assert.equal(
     findings.find((f) => f.id === 'skill/name' && f.message.startsWith('No name'))?.message,
     'No name; the Agent Skills spec and GitHub Copilot require one',
+  );
+});
+
+test('messages describe Claude Code only for skills that Claude Code loads', () => {
+  const kinds: Record<string, string> = {
+    colon: '---\nname: colon\ndescription: Use when: asked\n---\n',
+    late: `\n${skill('late')}`,
+    broken: `---\nname: broken\ndescription: "${description}\n---\n`,
+    unknown: skill('unknown', 'version: 2\n'),
+  };
+  const loadedByClaudeCode = { '.claude': true, '.agents': false, '.github': false, claude: true, portable: false, dual: true };
+  const files: Record<string, string> = {
+    'claude/.claude-plugin/plugin.json': '{"name": "claude"}',
+    'portable/plugin.json': '{"name": "portable"}',
+    'dual/.claude-plugin/plugin.json': '{"name": "dual"}',
+    'dual/plugin.json': '{"name": "dual"}',
+  };
+  for (const base of Object.keys(loadedByClaudeCode)) {
+    for (const [kind, content] of Object.entries(kinds)) files[`${base}/skills/${kind}/SKILL.md`] = content;
+  }
+
+  const root = tree(files);
+  const findings = checkSkills(discover(root)).filter((f) => f.id !== 'skill/non-portable-field');
+  for (const [base, claudeCode] of Object.entries(loadedByClaudeCode)) {
+    for (const kind of Object.keys(kinds)) {
+      const here = findings.filter((f) => relative(root, f.path).split(sep).join('/').startsWith(`${base}/skills/${kind}/`));
+      assert.ok(here.length > 0, `${base} ${kind} has a finding`);
+      assert.equal(here.some((f) => f.message.includes('Claude Code')), claudeCode, `${base} ${kind}`);
+    }
+  }
+  assert.equal(
+    findings.find((f) => f.path === join(root, '.github/skills/colon/SKILL.md') && f.id === 'skill/frontmatter')?.message,
+    'The "description" value has an unquoted ": "; lenient tools accept it, strict YAML parsers reject it',
   );
 });
 
