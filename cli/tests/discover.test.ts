@@ -118,6 +118,37 @@ test('recognizes GitHub Copilot agents under .github/agents, and plugin agents o
   ]);
 });
 
+test('Agent Plugins roots are recognized only by the documented 1.0.0 and 1.1.0 plugin schema URLs', () => {
+  const base = 'https://agent-plugins.org/schemas';
+  const recognized = {
+    v100: `${base}/1.0.0/plugin.schema.json`,
+    v110: `${base}/1.1.0/plugin.schema.json`,
+  };
+  const rejected = {
+    prefix: `${base}/`,
+    mcp: `${base}/1.0.0/mcp.schema.json`,
+    next: `${base}/2.0.0/plugin.schema.json`,
+    patch: `${base}/1.0.1/plugin.schema.json`,
+    http: 'http://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    host: 'https://agent-plugins.org.example/schemas/1.0.0/plugin.schema.json',
+    fragment: `${base}/1.0.0/plugin.schema.json#`,
+    spaced: ` ${base}/1.0.0/plugin.schema.json`,
+    cased: `${base}/1.0.0/Plugin.schema.json`,
+    number: 1,
+    list: [`${base}/1.0.0/plugin.schema.json`],
+  };
+  const files: Record<string, string> = {};
+  for (const [name, schema] of Object.entries({ ...recognized, ...rejected })) {
+    files[`${name}/plugin.json`] = JSON.stringify({ $schema: schema, name });
+    files[`${name}/com.github.copilot/agents/a.agent.md`] = '';
+  }
+  const root = tree(files);
+  assert.deepEqual(
+    discover(root).files.map((file) => rel(root, file.path)).sort(),
+    Object.keys(recognized).map((name) => `${name}/com.github.copilot/agents/a.agent.md`).sort(),
+  );
+});
+
 test('a symlinked .github/agents or com.github.copilot folder is reported and never followed', () => {
   const root = tree({
     'elsewhere/x.agent.md': '',

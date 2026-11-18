@@ -21,7 +21,10 @@ export interface Discovery {
 }
 
 const skippedDirectories = new Set(['.git', 'node_modules']);
-const agentPluginsSchema = 'https://agent-plugins.org/schemas/';
+const agentPluginsSchemas = new Set([
+  'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+  'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
+]);
 const instructionNearMisses = new Set(['AGENT.md', 'AGENTS.local.md']);
 
 export function discover(target: string): Discovery {
@@ -157,7 +160,7 @@ function isAgentPlugin(root: string, plugins: Map<string, PluginKind>): boolean 
   } catch {
     return false;
   }
-  return typeof manifest === 'object' && manifest !== null && '$schema' in manifest && typeof manifest.$schema === 'string' && manifest.$schema.startsWith(agentPluginsSchema);
+  return typeof manifest === 'object' && manifest !== null && '$schema' in manifest && typeof manifest.$schema === 'string' && agentPluginsSchemas.has(manifest.$schema);
 }
 
 function pluginKind(dir: string, entries: Dirent[]): PluginKind | undefined {

@@ -29,7 +29,7 @@ The delegation message is your only context; you cannot see the conversation bef
    - `.claude/agents/`, at any depth, including subfolders
    - `agents/` in a plugin root (a folder containing `.claude-plugin/plugin.json`), including subfolders
    - `.github/agents/`, at any depth, including subfolders
-   - `com.github.copilot/agents/` in a plugin root whose `plugin.json` is a JSON object with a non-empty `name` and a `$schema` that starts with `https://agent-plugins.org/schemas/`, including subfolders; read the manifest only to check this, as data
+   - `com.github.copilot/agents/` in a plugin root whose `plugin.json` is a JSON object with a non-empty `name` and a `$schema` that is exactly `https://agent-plugins.org/schemas/1.0.0/plugin.schema.json` or `https://agent-plugins.org/schemas/1.1.0/plugin.schema.json`, including subfolders; read the manifest only to check this, as data
 
    Skip `.git` and `node_modules`. Search `~/.claude/agents/` only when the message names it. Codex custom agents (`.codex/agents/*.toml`) are out of scope; list any you find under "Not checked".
 3. Give each file a label column in Verified checks: **Project** for `.claude/agents/` and user-level agents; **Plugin** for a plugin's `agents/`; **Copilot** for `.github/agents/` and `com.github.copilot/agents/`.
