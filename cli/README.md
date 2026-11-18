@@ -97,7 +97,7 @@ The label depends on which clients read the skill:
 
 - **Claude Code:** `.claude/skills/`, and plugins with only a Claude Code manifest.
 - **Portable** (the Agent Skills specification and Codex): `.agents/skills/`, and plugins with only a portable manifest. Messages describe the specification and do not describe Claude Code's behavior, except to say that a field belongs to it.
-- **GitHub Copilot:** `.github/skills/`. Checked against the Portable column, except that the four fields Copilot documents beyond the specification (`argument-hint`, `user-invocable`, `disable-model-invocation`, `context`) are accepted, and messages name GitHub Copilot instead of Claude Code.
+- **GitHub Copilot:** `.github/skills/`. Checked against the Portable column, except that the four fields Copilot documents beyond the specification (`argument-hint`, `user-invocable`, `disable-model-invocation`, `context`) are accepted, and messages name GitHub Copilot instead of Claude Code. Its labels are the Portable column's, so unlike Copilot agents and instruction files, whose findings are all warnings, a missing `name` or `description` is an error.
 - Plugins with both manifests are checked against both columns, and the stricter label applies.
 
 | ID | Claude Code | Portable | Reports |
