@@ -35,6 +35,7 @@ const fenceOpening = /^([ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?)(`{3,}|~{3,})(.*)
 const fenceClosing = /^([ \t]*)(`{3,}|~{3,})[ \t]*$/;
 // Anything that might start a new block ends a paragraph, so a stray backtick cannot hide the next block.
 const blockStart = /^[ \t]*(?:[-*+#|<=_]|`{3}|~{3}|\d{1,9}[.)])/;
+const maxParenDepth = 32;
 
 export function splitLines(text: string): string[] {
   const normalized = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
@@ -257,10 +258,13 @@ function destination(line: string, start: number): string | undefined {
   let i = start;
   while (line[i] === ' ' || line[i] === '\t') i++;
 
+  // Each scan stops at the next "<" or ">", or after maxParenDepth open parentheses, so a line of repeated
+  // "[a](" or "[a](<" is read in linear time. CommonMark allows both limits.
   let target: string;
   if (line[i] === '<') {
-    const end = line.indexOf('>', i + 1);
-    if (end === -1) return undefined;
+    let end = i + 1;
+    while (end < line.length && line[end] !== '>' && line[end] !== '<') end++;
+    if (line[end] !== '>') return undefined;
     target = line.slice(i + 1, end);
     i = end + 1;
   } else {
@@ -270,8 +274,9 @@ function destination(line: string, start: number): string | undefined {
       const char = line[i];
       if (char === '\\') i++;
       else if (char === ' ' || char === '\t') break;
-      else if (char === '(') depth++;
-      else if (char === ')' && depth-- === 0) break;
+      else if (char === '(') {
+        if (++depth > maxParenDepth) return undefined;
+      } else if (char === ')' && depth-- === 0) break;
     }
     target = line.slice(begin, i);
   }

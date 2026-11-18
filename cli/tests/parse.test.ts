@@ -91,6 +91,33 @@ test('scans a long line of unmatched backtick runs in linear time', () => {
   assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
 });
 
+test('scans repeated malformed link destinations in linear time', () => {
+  const lines = {
+    '[a](': '[a]('.repeat(50_000),
+    '[a](<': '[a](<'.repeat(200_000),
+    '[a](< then >)': `${'[a](<'.repeat(20_000)}x.md>)`,
+    '[a]( nested': `${'[a]('.repeat(10_000)}x.md${')'.repeat(10_000)}`,
+  };
+  for (const [name, line] of Object.entries(lines)) {
+    const start = Date.now();
+    scanMarkdown(line);
+    assert.ok(Date.now() - start < 2000, `${name} took ${Date.now() - start} ms`);
+  }
+});
+
+test('still finds valid links beside malformed link destinations', () => {
+  assert.deepEqual(links(`${'[a]('.repeat(5000)}[b](ok.md)`), ['1:ok.md']);
+  assert.deepEqual(links(`${'[a](<'.repeat(5000)}[b](ok.md)`), ['1:ok.md']);
+  assert.deepEqual(links(`${'[a](<'.repeat(5000)}x.md>) [c](y.md)`), ['1:x.md', '1:y.md']);
+  assert.deepEqual(links('[a]([b](c.md) [d](e.md)'), ['1:c.md', '1:e.md']);
+});
+
+test('reads up to 32 nested parentheses in a link destination and none beyond', () => {
+  const nested = (depth: number) => `f${'('.repeat(depth)}${')'.repeat(depth)}.md`;
+  assert.deepEqual(links(`[a](${nested(32)})`), [`1:${nested(32)}`]);
+  assert.deepEqual(links(`[a](${nested(33)})`), []);
+});
+
 test('extracts local link targets with line numbers', () => {
   assert.deepEqual(
     links(
