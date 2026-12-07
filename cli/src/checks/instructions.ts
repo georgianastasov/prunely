@@ -64,7 +64,7 @@ export function checkInstructions(discovery: Discovery): { findings: Finding[]; 
     }
 
     const text = readText(path);
-    const visible = claude ? text.replace(/<!--[\s\S]*?-->/g, '') : text;
+    const visible = claude ? stripComments(text) : text;
     if (visible.trim() === '') {
       const message = visible === text ? 'Empty file; it gives no instructions' : 'Only HTML comments, which Claude Code strips; it gives no instructions';
       report(path, 'warning', 'instructions/empty', message);
@@ -198,6 +198,19 @@ function checkLength(path: string, text: string, report: Report): void {
   }
   if (count > 200) {
     report(path, 'warning', 'instructions/length', `${count} lines, not counting HTML comments; Claude Code recommends under 200 per CLAUDE.md`);
+  }
+}
+
+// Not a regex: that rescans the rest of the text for each unclosed "<!--". If one has no "-->" after it, no later one does.
+function stripComments(text: string): string {
+  let visible = '';
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf('<!--', from);
+    const end = start === -1 ? -1 : text.indexOf('-->', start + 4);
+    if (end === -1) return visible + text.slice(from);
+    visible += text.slice(from, start);
+    from = end + 3;
   }
 }
 

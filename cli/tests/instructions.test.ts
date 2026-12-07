@@ -103,6 +103,31 @@ test('flags empty files; HTML comments make a file empty only for CLAUDE.md', ()
   );
 });
 
+test('CLAUDE.md loses multiline and adjacent HTML comments, never an unclosed one', () => {
+  const onlyComments = 'Only HTML comments, which Claude Code strips; it gives no instructions';
+  assert.deepEqual(
+    messages({
+      'a/CLAUDE.md': '<!--\nnotes\nfor maintainers\n-->\n',
+      'b/CLAUDE.md': '<!-- one --><!-- two -->\n<!---->\n',
+      'c/CLAUDE.md': '<!-- one -->Use pnpm.<!-- two -->\n',
+      'd/CLAUDE.md': '<!-- closed --> <!-- never closed\n',
+      'e/CLAUDE.md': '<!--<!--<!--\n',
+      'f/CLAUDE.md': '<!-- <!-- inner --> -->\n',
+    }),
+    [`a/CLAUDE.md: ${onlyComments}`, `b/CLAUDE.md: ${onlyComments}`],
+  );
+});
+
+test('strips HTML comments from a CLAUDE.md full of unclosed ones in linear time', () => {
+  const files = { 'one line': '<!--'.repeat(131_072), 'many lines': '<!--\n'.repeat(100_000) };
+  for (const [name, content] of Object.entries(files)) {
+    const root = tree({ 'CLAUDE.md': content });
+    const start = Date.now();
+    assert.deepEqual(checkInstructions(discover(root)).findings, [], name);
+    assert.ok(Date.now() - start < 2000, `${name} took ${Date.now() - start} ms`);
+  }
+});
+
 test('flags CLAUDE.md over 200 lines, not counting HTML comments, and never AGENTS.md', () => {
   assert.deepEqual(
     check({
