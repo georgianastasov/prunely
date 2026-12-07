@@ -355,4 +355,25 @@ test('a case variant is named only when exactly one exists, so a fix is never a 
   assert.equal(caseVariant(discovery('Guide.md'), at('guide.md')), at('Guide.md'));
   assert.equal(caseVariant(discovery('Guide.md', 'GUIDE.md'), at('guide.md')), undefined);
   assert.equal(caseVariant(discovery('other.md'), at('guide.md')), undefined);
+
+  const several = discovery('Guide.md', 'docs', join('docs', 'Setup.md'), 'GUIDE.md', 'guide.MD');
+  assert.equal(caseVariant(several, at('guide.md')), undefined);
+  assert.equal(caseVariant(several, at(join('DOCS', 'setup.md'))), at(join('docs', 'Setup.md')));
+  assert.equal(caseVariant(several, at('Docs')), at('docs'));
+  assert.equal(caseVariant(several, at('docs')), at('docs'));
+
+  const outside: Discovery = { ...discovery('a.md'), skipped: [at('node_modules')], symlinks: [at('Linked.md')] };
+  assert.equal(caseVariant(outside, at('linked.md')), undefined);
+  assert.equal(caseVariant(outside, at('NODE_MODULES')), undefined);
+  assert.equal(caseVariant(outside, at('A.md')), at('a.md'));
+});
+
+test('case variants are found in linear time', () => {
+  const paths = Array.from({ length: 20_000 }, (_, i) => join('/work', `Dir${i}`, 'File.md'));
+  const discovery: Discovery = { root: join('/work'), files: [], paths: new Set(paths), skipped: [], symlinks: [] };
+  const start = Date.now();
+  const found = paths.filter((path) => caseVariant(discovery, path.toLowerCase()) === path).length;
+  assert.equal(found, paths.length);
+  assert.equal(caseVariant(discovery, join('/work', 'missing.md')), undefined);
+  assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
 });

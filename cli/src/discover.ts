@@ -52,10 +52,20 @@ export function pathStatus(discovery: Discovery, path: string): 'found' | 'missi
   return discovery.paths.has(path) ? 'found' : 'missing';
 }
 
+// One lookup per scan: discovery.paths does not change after discover(). A lower-case form shared by several paths maps to undefined.
+const lowerCasePaths = new WeakMap<Set<string>, Map<string, string | undefined>>();
+
 export function caseVariant(discovery: Discovery, path: string): string | undefined {
-  const lower = path.toLowerCase();
-  const matches = [...discovery.paths].filter((entry) => entry.toLowerCase() === lower);
-  return matches.length === 1 ? matches[0] : undefined;
+  let lookup = lowerCasePaths.get(discovery.paths);
+  if (!lookup) {
+    lookup = new Map();
+    for (const entry of discovery.paths) {
+      const key = entry.toLowerCase();
+      lookup.set(key, lookup.has(key) ? undefined : entry);
+    }
+    lowerCasePaths.set(discovery.paths, lookup);
+  }
+  return lookup.get(path.toLowerCase());
 }
 
 function walk(dir: string, plugins: Map<string, PluginKind>, discovery: Discovery): void {
