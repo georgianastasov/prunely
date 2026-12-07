@@ -134,6 +134,28 @@ test('malformed and hostile content is reported or ignored without crashing', ()
   assert.doesNotMatch(result.stdout, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
 });
 
+test('invisible and line-separator characters in file names and field names are escaped', (t) => {
+  const characters = ['\u200f', '\u061c', '\u200b', '\u2028', '\u2029'];
+  const code = (char: string) => char.charCodeAt(0).toString(16).padStart(4, '0');
+  const root = tree({});
+  try {
+    mkdirSync(join(root, '.claude', 'agents'), { recursive: true });
+    characters.forEach((char, i) => {
+      writeFileSync(join(root, '.claude', 'agents', `a${char}b.md`), `---\nname: a${i}\ndescription: Does a.\n"k\\u${code(char)}k": x\n---\n`);
+    });
+  } catch {
+    t.skip('this file system does not allow these characters in file names');
+    return;
+  }
+  const result = scan(root);
+  assert.equal(result.status, 0);
+  for (const char of characters) {
+    const escaped = `\\u${code(char)}`;
+    assert.ok(result.stdout.includes(`.claude/agents/a${escaped}b.md:4  warning  agent/unknown-field\n  Unknown field "k${escaped}k". Claude Code ignores it.\n`), escaped);
+  }
+  assert.doesNotMatch(result.stdout, /[\u200f\u061c\u200b\u2028\u2029]/);
+});
+
 test('hostile Copilot agent frontmatter is reported as warnings, without crashing or failing the scan', () => {
   const root = tree({
     '.github/agents/bomb.agent.md': `---\nname: bomb\n${yamlBomb.join('\n')}\n---\n`,

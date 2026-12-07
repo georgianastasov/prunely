@@ -10,7 +10,7 @@ const locations = `Prunely looks for:
   .github/copilot-instructions.md, and *.instructions.md in .github/instructions/
   CLAUDE.md, .claude/CLAUDE.md, and AGENTS.md in any directory`;
 
-const unsafeCharacters = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
+const unsafeCharacters = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const width = 80;
 const separator = '─'.repeat(45);
 
@@ -126,8 +126,9 @@ export function display(path: string, cwd: string): string {
   return sanitize((outside ? path : inside || '.').split(sep).join('/'));
 }
 
+// A character above U+FFFF, such as a tag character, is escaped as its two UTF-16 units.
 export function sanitize(text: string): string {
-  return text.replace(unsafeCharacters, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return text.replace(unsafeCharacters, (char) => char.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''));
 }
 
 function count(n: number, noun: string): string {

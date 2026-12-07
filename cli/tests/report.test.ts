@@ -256,3 +256,21 @@ test('escapes control and bidirectional characters in paths and messages', () =>
   assert.ok(output.includes('a\\u001b[2Jb/CLAUDE.md:1  error  instructions/empty\n  bad\\u000aline\\u202e.\n  fix: x\\u001by\n'));
   assert.doesNotMatch(output, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/);
 });
+
+test('escapes invisible and line-separator characters everywhere, and leaves other Unicode as written', () => {
+  for (const char of ['\u200f', '\u061c', '\u200b', '\u2028', '\u2029']) {
+    const escaped = `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`;
+    const output = formatReport(
+      discovery(['CLAUDE.md'], { symlinks: [at(`link${char}`)], skipped: [at(`skip${char}`, 'node_modules')] }),
+      cwd,
+      [{ ...finding(join(`dir${char}`, 'CLAUDE.md'), 'warning', 'agent/unknown-field', `Unknown field "k${char}k"`, 4), fix: `did you mean "t${char}"?` }],
+    );
+    assert.ok(output.includes(`Skipped: skip${escaped}/node_modules/\nSymlinks not followed: link${escaped}\n`), escaped);
+    assert.ok(output.includes(`dir${escaped}/CLAUDE.md:4  warning  agent/unknown-field\n  Unknown field "k${escaped}k".\n  fix: did you mean "t${escaped}"?\n`), escaped);
+    assert.ok(!output.includes(char), escaped);
+  }
+
+  const legitimate = 'Café 日本語 العربية שלום 🙂 👍🏽 cafe\u0301 “quoted” → ─';
+  const tagged = formatReport(discovery(['CLAUDE.md']), cwd, [finding('CLAUDE.md', 'warning', 'x/y', `${legitimate} tag\u{E0041}`)]);
+  assert.ok(tagged.includes(`\n  ${legitimate} tag\\udb40\\udc41.\n`));
+});
