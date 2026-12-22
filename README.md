@@ -1,8 +1,10 @@
 # Prunely
 
-Prunely checks AI agent skills, agent configurations, and instruction files for common problems. Today it supports Agent Skills (`SKILL.md`), Claude Code subagents, and `CLAUDE.md` / `AGENTS.md` instruction files. It reports real problems with evidence and changes nothing unless you approve the edit.
+[![CI](https://github.com/georgianastasov/prunely/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/georgianastasov/prunely/actions/workflows/ci.yml)
 
-These files are easy to write and easy to get subtly wrong. A misspelled frontmatter field is silently ignored. A broken link points the agent at nothing. An `AGENTS.md` sits next to a `CLAUDE.md` and Claude Code never reads it. Nothing fails loudly, so the agent simply behaves differently than you intended. Prunely finds these problems and suggests the smallest correction.
+Prunely checks AI agent skills, agent configurations, and instruction files for common problems. Today it supports Agent Skills (`SKILL.md`), Claude Code subagents, `CLAUDE.md` / `AGENTS.md` instruction files, and GitHub Copilot custom agents and instruction files. It reports real problems with evidence and changes nothing unless you approve the edit.
+
+These files are easy to write and easy to get subtly wrong. A misspelled frontmatter field is silently ignored. A broken link points the agent at nothing. An `AGENTS.md` sits next to a `CLAUDE.md` and Claude Code does not read it by default. Nothing fails loudly, so the agent simply behaves differently than you intended. Prunely finds these problems and suggests the smallest correction.
 
 > **Status:** v0.1.0 is in development and has not been published. The CLI and the AI Toolkit run from this repository; npm and marketplace installs are not available yet.
 
@@ -22,7 +24,7 @@ The repository contains two independent tools. Neither needs the other.
 
 **The CLI** (`cli/`) is a deterministic scanner written in TypeScript. It runs 32 checks for facts that code can verify: invalid frontmatter, unknown or misspelled fields, broken links and imports, files a tool will not load, and size limits. It uses no AI and no network, and it never writes files, so it suits local use and CI.
 
-**The AI Toolkit** (`plugin/`) contains three auditors, Skill Auditor, Agent Auditor, and Instructions Auditor, each as a skill and as an agent. It is packaged as a Claude Code plugin, with one shared Agent Plugins manifest for Codex, GitHub Copilot CLI, and VS Code, and the audits run inside your AI coding tool. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents are read-only and return a report.
+**The AI Toolkit** (`plugin/`) contains three auditors, Skill Auditor, Agent Auditor, and Instructions Auditor, each as a skill and as an agent. It is packaged as a Claude Code plugin, with one shared Agent Plugins manifest for Codex, GitHub Copilot CLI, and VS Code, and the audits run inside your AI coding tool. They review what code cannot judge: vague descriptions, contradictory or outdated instructions, guidance duplicated across files, tool access that does not fit the job, and text that tries to manipulate the agent. The skills propose small diffs and apply only the ones you approve. The agents have read-only tools and return a report.
 
 ## Quick start
 
@@ -72,7 +74,7 @@ copilot plugin marketplace add /path/to/prunely
 copilot plugin install prunely@prunely
 ```
 
-For VS Code, turn on `chat.plugins.enabled` (agent plugin support is in preview), run **Chat: Install Plugin from Source** from the Command Palette, and enter the path to `/path/to/prunely/plugin`.
+For VS Code, turn on `chat.plugins.enabled`, run **Chat: Install Plugin from Source** from the Command Palette, and enter the path to `/path/to/prunely/plugin`. This has not been tested in a live session.
 
 Each component is self-contained, so you can also copy a single skill folder from `plugin/skills/` into `.claude/skills/`, or a single agent file from `plugin/agents/` into `.claude/agents/`.
 
@@ -132,7 +134,7 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 
 | | Status |
 |---|---|
-| CLI | Test suite passes on Windows with Node.js 24. Node.js 22 and Linux are not yet tested |
+| CLI | Test suite passes in CI on Windows, Ubuntu, and macOS with Node.js 22 and 24 |
 | AI Toolkit on Claude Code | The skills and agents are written for Claude Code. They have not yet been tested in live sessions |
 | AI Toolkit on GitHub Copilot CLI and VS Code | The skills use the portable Agent Skills format, and the agents are Copilot copies in `plugin/com.github.copilot/agents/`. All three auditors know the Copilot skill, agent, and instruction file locations and rules, which have been checked against the CLI and the plugin validator but not in a live session. Neither the skills nor the agents have been tested live, including the read-only tool restriction |
 | Skills on Codex and other Agent Skills clients | The skills use the portable Agent Skills format, but this is not verified end to end |
@@ -142,6 +144,7 @@ On a terminal, labels and `fix:` are colored. Piped output, files, and CI logs a
 
 - [CLI reference](cli/README.md): usage, output, discovery rules, all 32 checks, and limitations
 - [Skills](plugin/skills/) and agents ([Claude Code](plugin/agents/), [GitHub Copilot and VS Code](plugin/com.github.copilot/agents/)): each auditor's file is its complete definition, including the checks it applies
+- [Changelog](CHANGELOG.md), [contributing guide](CONTRIBUTING.md), and [security policy](SECURITY.md)
 
 ## License
 
