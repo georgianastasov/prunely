@@ -1,0 +1,59 @@
+name: Bug report
+description: Report a false positive, a missed problem, a crash, or wrong output.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Do not open an issue. [Report it privately](https://github.com/georgianastasov/prunely/security/advisories/new) instead.
+
+        Remove secrets and private content from anything you paste here.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected part
+      options:
+        - CLI
+        - AI Toolkit skill
+        - AI Toolkit agent
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the command or prompt you used, and the smallest file that shows the problem with its path, such as `.claude/skills/pdf/SKILL.md`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: For a false positive or a missed problem, link the platform documentation if you can.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Paste the output, including the check ID if there is one, such as `skill/name`.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Prunely version or commit
+      placeholder: 0.1.0, or a commit hash
+
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Your operating system, plus the Node.js version for the CLI, or the AI tool and its version for the AI Toolkit.
+      placeholder: Windows 11, Node.js 24.1.0

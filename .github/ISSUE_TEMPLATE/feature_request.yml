@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest a new check or an improvement to the CLI or the AI Toolkit.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Related part
+      options:
+        - CLI
+        - AI Toolkit
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What goes wrong or is hard to do today? A short example file helps. Remove secrets and private content first.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should Prunely do instead? The CLI only reads files and reports facts that code can verify. Matters of judgment belong in the AI Toolkit.
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Documentation for a new check
+      description: Link the platform documentation the check would rely on, and describe a correct file that it must not report.
