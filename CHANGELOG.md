@@ -4,7 +4,9 @@ All notable changes to Prunely are documented in this file. The format is based 
 
 ## [Unreleased]
 
-These changes are planned for v0.1.0, the first release. Prunely is not yet on npm or in a plugin marketplace.
+## [0.1.0] - 2026-12-22
+
+The first release. The AI Toolkit is not yet in a plugin marketplace.
 
 ### Added
 
@@ -40,4 +42,5 @@ These changes are planned for v0.1.0, the first release. Prunely is not yet on n
 
 See the [CLI reference](cli/README.md) for every check and its limitations, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
-[Unreleased]: https://github.com/georgianastasov/prunely/commits/main
+[Unreleased]: https://github.com/georgianastasov/prunely/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/georgianastasov/prunely/releases/tag/v0.1.0
