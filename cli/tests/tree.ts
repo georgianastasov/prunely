@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after } from 'node:test';
 
-const base = mkdtempSync(join(tmpdir(), 'prunely-'));
+const base = realpathSync(mkdtempSync(join(tmpdir(), 'prunely-')));
 after(() => rmSync(base, { recursive: true, force: true }));
 let count = 0;
 

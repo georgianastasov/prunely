@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, symlinkSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -192,6 +192,17 @@ test('a subfolder scan gives the same result from any working directory, and nev
     );
   }
   assert.match(run(['scan'], join(root, 'repo')).stdout, /\npackages\/app\/CLAUDE\.md:2 {2}warning {2}instructions\/missing-file\n {2}"\.\/gone\.md" does not exist\.\n/);
+});
+
+// On macOS the temporary folder is behind a symlink (/var -> /private/var), but process.cwd() returns the real path.
+test('test trees use real paths when the temporary folder is behind a symlink', () => {
+  const root = tree({ 'real/': '' });
+  const linked = join(root, 'linked');
+  symlinkSync(join(root, 'real'), linked, 'junction');
+  const script = `import { tree } from '${new URL('./tree.js', import.meta.url).href}'; process.stderr.write(tree({}));`;
+  const env = { ...process.env, TMPDIR: linked, TEMP: linked, TMP: linked };
+  const { stderr } = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8', env });
+  assert.ok(stderr.startsWith(join(root, 'real', 'prunely-')), stderr);
 });
 
 test('a project without .git, as from a ZIP, checks explicitly relative links and says what it could not verify', () => {
