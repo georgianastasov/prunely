@@ -221,18 +221,19 @@ function checkImports(path: string, imports: Import[], discovery: Discovery, rep
     if (!item.pathLike) continue;
     if (item.quoted) {
       const fix = /[^\S ]/.test(item.path) || item.path.length > 60 ? 'remove the quotes and escape spaces with a backslash' : `use ${importToken(item.path)}`;
-      report(path, 'warning', id, `Quoted import ${quote(item.path)} is not imported`, item.line, fix);
+      report(path, 'warning', id, `Quoted import ${quote(item.path)} is not imported`, item.line, item.path.includes('\\') ? undefined : fix);
       continue;
     }
     const target = localPath(dir, item.path);
     if (!target || usuallyMissing(item.path) || pathStatus(discovery, target) !== 'missing') continue;
     const { message, exact } = missing(`Import ${quote(item.path)}`, target, dir, discovery, ', so nothing is imported');
-    report(path, 'warning', id, message, item.line, exact && !/[^\S ]/.test(exact) ? `use ${importToken(exact)}` : undefined);
+    report(path, 'warning', id, message, item.line, exact && !/[^\S ]|\\/.test(exact) ? `use ${importToken(exact)}` : undefined);
   }
 }
 
+// Only for paths without a backslash: Claude Code documents "\ " for a space, but no way to write a literal backslash.
 function importToken(path: string): string {
-  return `@${path.replace(/ /g, '\\ ')}`;
+  return `@${path.split(' ').join('\\ ')}`;
 }
 
 function checkLinks(path: string, links: Link[], discovery: Discovery, report: Report, skippedForRoot: () => void): void {

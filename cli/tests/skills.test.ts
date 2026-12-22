@@ -437,7 +437,7 @@ test('a backslash reference gets a fix only when the forward-slash path exists i
       ].join('\n'),
     ),
     '.claude/skills/refs/docs/guide.md': '',
-    [`.claude/skills/refs/${long.replace('\\', '/')}`]: '',
+    [`.claude/skills/refs/${long.replace(/\\/g, '/')}`]: '',
     '.claude/skills/shared.md': '',
   });
   assert.deepEqual(

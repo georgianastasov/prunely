@@ -163,6 +163,34 @@ test('flags quoted and unresolved imports, and skips imports it cannot verify', 
   );
 });
 
+test('an import fix escapes every space, and is omitted when the path has a backslash', () => {
+  const imports: [string, string?][] = [
+    ['docs/guide.md', '@docs/guide.md'],
+    ['my docs/a  b.md', '@my\\ docs/a\\ \\ b.md'],
+    ['docs\\guide.md'],
+    ['my docs\\style guide.md'],
+    ['docs/style\\ guide.md'],
+    ['docs/style\\\\ guide.md'],
+    [`docs\\${'x'.repeat(60)} y.md`],
+    ['docs\\a\tb.md'],
+  ];
+  const { findings } = run({ 'CLAUDE.md': imports.map(([path]) => `@"${path}"\n`).join('') });
+  assert.deepEqual(
+    findings.map((f) => [f.line, f.id, f.fix]),
+    imports.map(([, token], i) => [i + 1, 'instructions/import', token && `use ${token}`]),
+  );
+});
+
+test('a case-mismatched import gets no fix when the exact path has a backslash', (t) => {
+  if (process.platform === 'win32') return t.skip('Windows does not allow backslashes in file names');
+  const discovery = discover(tree({ 'x\\y/CLAUDE.md': '@api.md\n' }));
+  // Added by hand because a case-insensitive file system cannot hold both folders.
+  discovery.paths.add(join(discovery.root, 'X\\Y', 'api.md'));
+  const { findings } = checkInstructions(discovery);
+  assert.deepEqual(findings.map((f) => [f.id, f.fix]), [['instructions/import', undefined]]);
+  assert.match(findings[0].message, /differs in letter case/);
+});
+
 test('case-mismatched links and imports suggest the exact path only when it can be written as is', () => {
   const long = 'x'.repeat(70);
   assert.deepEqual(
