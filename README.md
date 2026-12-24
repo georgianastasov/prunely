@@ -6,7 +6,7 @@ Prunely checks AI agent skills, agent configurations, and instruction files for 
 
 These files are easy to write and easy to get subtly wrong. A misspelled frontmatter field is silently ignored. A broken link points the agent at nothing. An `AGENTS.md` sits next to a `CLAUDE.md` and Claude Code does not read it by default. Nothing fails loudly, so the agent simply behaves differently than you intended. Prunely finds these problems and suggests the smallest correction.
 
-> **Status:** The CLI v0.1.0 is published on npm as [`prunely`](https://www.npmjs.com/package/prunely). The AI Toolkit runs from this repository; marketplace installs are not available yet.
+> **Status:** The CLI v0.1.0 is published on npm as [`prunely`](https://www.npmjs.com/package/prunely). The AI Toolkit runs from this repository; marketplace installs are not available yet..
 
 ## What it checks
 
